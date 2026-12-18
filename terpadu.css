@@ -1,4 +1,4 @@
-/* Pesona Hub Digi Terpadu - Stylesheet selaras 100% dengan token tema Pesona Hub */
+/* Pesona Hub Digi Terpadu - Minimalist Clean Layout (Token Pesona Hub) */
 
 [data-e="oR4y6"] {
   gap: 1.25rem !important;
@@ -12,191 +12,315 @@
   }
 }
 
-.phd-hero {
-  position: relative;
-  background: var(--color-canopy);
-  color: var(--color-on-canopy);
+/* Clean Page Shell */
+.phd-shell {
+  background: #f5f7f5;
+  min-height: calc(100vh - 64px);
 }
 
-.phd-hero-inner {
+.phd-container {
   margin: 0 auto;
-  max-width: 1320px;
-  padding: 1.85rem 1rem 9.5rem;
+  max-width: 1360px;
+  padding: 1.25rem 1rem 3.5rem;
 }
 @container (min-width: 768px) {
-  .phd-hero-inner {
-    padding: 2.25rem 2rem 10rem;
+  .phd-container {
+    padding: 1.5rem 2rem 4rem;
   }
 }
 
-.phd-hero-top {
+/* Minimal Page Top Bar (for Direktori & Progres) */
+.phd-page-top {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  margin-bottom: 1.15rem;
+}
+@container (min-width: 900px) {
+  .phd-page-top {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.phd-page-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+.phd-page-title strong {
+  font-weight: 600;
+}
+
+.phd-seg-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.24rem;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+}
+
+.phd-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  padding: 0.36rem 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  transition: all 160ms ease;
+  white-space: nowrap;
+}
+.phd-seg-btn:hover {
+  color: var(--foreground);
+}
+.phd-seg-btn.is-active {
+  background: var(--color-primary);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* Map Hero Card (Reference Layout Top Canvas) */
+.phd-surface-card {
+  overflow: hidden;
+  border-radius: 1.25rem;
+  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+  background: #ffffff;
+  box-shadow: 0 2px 12px rgba(10, 36, 20, 0.04);
+}
+
+.phd-map-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.35rem;
+  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+  background: var(--color-sea);
+  box-shadow: 0 4px 20px rgba(10, 36, 20, 0.05);
+}
+
+/* Floating Overlay Top Bar inside Map */
+.phd-map-topbar {
+  position: relative;
+  z-index: 34;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.9rem 1.1rem;
+  background: rgba(255, 255, 255, 0.92);
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+}
+@container (min-width: 1024px) {
+  .phd-map-topbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1.25rem;
+  }
+}
+
+.phd-map-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.phd-map-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.28rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+  white-space: nowrap;
+}
+.phd-map-title strong {
+  font-weight: 600;
+}
+
+.phd-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+/* Horizontal KPI Strip (Reference Layout Middle Strip) */
+.phd-kpi-strip {
+  margin-top: 1rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-radius: 1.25rem;
+  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+  background: #ffffff;
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgba(10, 36, 20, 0.03);
+}
+@container (min-width: 768px) {
+  .phd-kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 1024px) {
+  .phd-kpi-strip {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .phd-kpi-strip.is-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.phd-kpi-cell {
+  padding: 1rem 1.2rem;
+  border-right: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.55rem;
+  background: #ffffff;
+}
+@container (min-width: 1024px) {
+  .phd-kpi-cell {
+    border-bottom: 0;
+  }
+  .phd-kpi-cell:last-child {
+    border-right: 0;
+  }
+}
+
+.phd-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.phd-kpi-icon {
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 999px;
+  background: #f2f5f2;
+  color: var(--color-primary);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.phd-kpi-spark {
+  width: 72px;
+  height: 22px;
+  overflow: visible;
+}
+
+.phd-kpi-bottom {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.phd-kpi-val {
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+@container (min-width: 1200px) {
+  .phd-kpi-val {
+    font-size: 1.85rem;
+  }
+}
+
+.phd-kpi-lbl {
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+/* Bottom Split Grid (65% Left Table + 35% Right Stats) */
+.phd-split-grid {
+  margin-top: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+@container (min-width: 1024px) {
+  .phd-split-grid {
+    grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr);
+  }
+}
+
+.phd-panel-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
 }
 
-.phd-hero-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  border-radius: 999px;
-  border: 1px solid color-mix(in oklab, var(--color-on-canopy) 24%, transparent);
-  padding: 0.3rem 0.85rem;
-  font-size: 0.84rem;
-  font-weight: 500;
-  color: var(--color-on-canopy);
-}
-
-.phd-dot-signal {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 999px;
-  background: var(--color-signal);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-signal) 26%, transparent);
-  flex-shrink: 0;
-}
-
-.phd-live-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--color-on-canopy) 10%, transparent);
-  border: 1px solid color-mix(in oklab, var(--color-on-canopy) 18%, transparent);
-  padding: 0.28rem 0.75rem;
-  font-size: 0.75rem;
-  color: color-mix(in oklab, var(--color-on-canopy) 86%, transparent);
-}
-
-.phd-hero-grid {
-  margin-top: 1.25rem;
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
-}
-@container (min-width: 1024px) {
-  .phd-hero-grid {
-    flex-direction: row;
-    align-items: flex-end;
-    justify-content: space-between;
-  }
-}
-
-.phd-hero-copy {
-  max-width: 46rem;
-}
-
-.phd-hero-title {
+.phd-panel-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 2.15rem;
-  font-weight: 500;
-  line-height: 1.06;
-  letter-spacing: -0.025em;
-  text-wrap: balance;
+  font-size: 1.15rem;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  color: var(--foreground);
 }
-@container (min-width: 768px) {
-  .phd-hero-title {
-    font-size: 2.85rem;
-  }
+.phd-panel-title strong {
+  font-weight: 600;
 }
 
-.phd-hero-desc {
-  margin: 1.1rem 0 0;
-  max-width: 38rem;
-  font-size: 1.02rem;
-  line-height: 1.55;
-  color: color-mix(in oklab, var(--color-on-canopy) 78%, transparent);
+/* Right Stats Card (Reference: Exception Stats) */
+.phd-stats-body {
+  padding: 1.15rem 1.25rem 1.3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
 }
 
-.phd-hero-kpis {
+.phd-stat-numbers {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.15rem 1.5rem;
-  flex-shrink: 0;
-}
-@container (min-width: 640px) {
-  .phd-hero-kpis {
-    grid-template-columns: repeat(4, minmax(0, auto));
-    gap: 1.5rem 2.25rem;
-  }
+  gap: 0.9rem 1rem;
 }
 
-.phd-hero-kpi-val {
-  font-family: var(--font-display);
-  font-size: 1.65rem;
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-on-canopy);
-}
-@container (min-width: 768px) {
-  .phd-hero-kpi-val {
-    font-size: 2rem;
-  }
-}
-
-.phd-hero-kpi-lbl {
-  margin-top: 0.25rem;
-  font-size: 0.82rem;
-  color: color-mix(in oklab, var(--color-on-canopy) 70%, transparent);
-}
-
-.phd-mode-bar {
-  margin-top: 1.5rem;
+.phd-stat-item {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.phd-mode-btn {
-  display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 0.45rem;
-  border-radius: 999px;
-  padding: 0.48rem 1rem;
-  font-size: 0.85rem;
+}
+
+.phd-stat-big {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
   font-weight: 500;
-  cursor: pointer;
-  border: 1px solid color-mix(in oklab, var(--color-on-canopy) 22%, transparent);
-  background: transparent;
-  color: color-mix(in oklab, var(--color-on-canopy) 82%, transparent);
-  transition: all 180ms ease;
-}
-.phd-mode-btn:hover {
-  background: color-mix(in oklab, var(--color-on-canopy) 10%, transparent);
-  color: var(--color-on-canopy);
-}
-.phd-mode-btn.is-active {
-  background: var(--color-on-canopy);
-  color: var(--color-canopy);
-  border-color: var(--color-on-canopy);
-  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
 }
 
-/* Main container overlapping hero */
-.phd-main {
-  position: relative;
-  margin: -7.75rem auto 0;
-  max-width: 1320px;
-  padding: 0 1rem 4rem;
-}
-@container (min-width: 768px) {
-  .phd-main {
-    padding: 0 2rem 5rem;
-  }
-}
-
-.phd-surface-card {
-  overflow: hidden;
-  border-radius: 1.5rem;
-  border: 1px solid var(--border);
-  background: var(--card);
-  box-shadow: 0 24px 48px -16px color-mix(in oklab, var(--color-canopy) 14%, transparent);
+.phd-stat-lbl {
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
 }
 
 /* Toolbar & Filter Pills */
@@ -204,16 +328,15 @@
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  padding: 0.9rem 1rem;
+  padding: 0.85rem 1.15rem;
   border-bottom: 1px solid var(--border);
-  background: var(--card);
+  background: #ffffff;
 }
 @container (min-width: 1024px) {
   .phd-toolbar {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 0.9rem 1.25rem;
   }
 }
 
@@ -223,20 +346,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.65rem;
-  padding: 0.65rem 1rem;
+  padding: 0.6rem 1.15rem;
   border-bottom: 1px solid var(--border);
-  background: var(--color-neutral-2);
-}
-@container (min-width: 1024px) {
-  .phd-toolbar-sub {
-    padding: 0.65rem 1.25rem;
-  }
+  background: #fafbfa;
 }
 
 .phd-pill-row {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.4rem;
   overflow-x: auto;
   scrollbar-width: none;
   padding-bottom: 1px;
@@ -248,121 +366,89 @@
 .phd-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
   white-space: nowrap;
   border-radius: 999px;
   border: 1px solid var(--border);
-  background: var(--background);
+  background: #ffffff;
   color: var(--foreground);
-  padding: 0.4rem 0.85rem;
-  font-size: 0.84rem;
+  padding: 0.34rem 0.78rem;
+  font-size: 0.8rem;
   font-weight: 500;
   cursor: pointer;
-  transition: all 160ms ease;
+  transition: all 150ms ease;
 }
 .phd-pill:hover {
   border-color: color-mix(in oklab, var(--color-primary) 45%, var(--border));
-  background: var(--color-neutral-2);
+  background: #f5f7f5;
 }
 .phd-pill.is-active {
   background: var(--color-primary);
   border-color: var(--color-primary);
   color: #ffffff;
 }
-.phd-pill .phd-pill-count {
-  font-variant-numeric: tabular-nums;
-  font-size: 0.76rem;
-  opacity: 0.78;
-}
 
 .phd-select,
 .phd-input {
-  height: 2.25rem;
+  height: 2.1rem;
   border-radius: 999px;
-  border: 1px solid var(--input);
-  background: var(--background);
+  border: 1px solid var(--border);
+  background: #ffffff;
   color: var(--foreground);
-  padding: 0 0.85rem;
-  font-size: 0.85rem;
+  padding: 0 0.8rem;
+  font-size: 0.8rem;
   font-family: var(--font-sans);
   outline: none;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 .phd-select:focus,
 .phd-input:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 16%, transparent);
-}
-
-/* Status tag claims (Aturan Data Master Context) */
-.phd-claim-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  border-radius: 999px;
-  padding: 0.16rem 0.55rem;
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  background: color-mix(in oklab, var(--color-primary) 10%, transparent);
-  color: var(--color-primary);
-  border: 1px solid color-mix(in oklab, var(--color-primary) 22%, transparent);
-}
-.phd-claim-tag.is-rec {
-  background: color-mix(in oklab, var(--color-status-info) 10%, transparent);
-  color: var(--color-status-info);
-  border-color: color-mix(in oklab, var(--color-status-info) 22%, transparent);
-}
-.phd-claim-tag.is-warn {
-  background: color-mix(in oklab, var(--color-status-warn) 12%, transparent);
-  color: var(--color-status-warn);
-  border-color: color-mix(in oklab, var(--color-status-warn) 24%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 14%, transparent);
 }
 
 /* Tier Badges */
 .phd-tier-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.32rem;
+  gap: 0.3rem;
   border-radius: 999px;
-  padding: 0.18rem 0.6rem;
-  font-size: 0.73rem;
+  padding: 0.16rem 0.56rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  letter-spacing: 0.01em;
   white-space: nowrap;
 }
 .phd-tier-dot {
-  width: 0.44rem;
-  height: 0.44rem;
+  width: 0.42rem;
+  height: 0.42rem;
   border-radius: 999px;
   flex-shrink: 0;
 }
 .phd-tier-PLATINUM {
-  background: color-mix(in oklab, var(--color-kelas-platinum) 13%, #ffffff);
+  background: color-mix(in oklab, var(--color-kelas-platinum) 12%, #ffffff);
   color: var(--color-kelas-platinum);
-  border: 1px solid color-mix(in oklab, var(--color-kelas-platinum) 28%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-kelas-platinum) 26%, transparent);
 }
 .phd-tier-PLATINUM .phd-tier-dot { background: var(--color-kelas-platinum); }
 
 .phd-tier-EMAS {
-  background: color-mix(in oklab, var(--color-kelas-gold) 18%, #ffffff);
+  background: color-mix(in oklab, var(--color-kelas-gold) 16%, #ffffff);
   color: oklch(0.46 0.12 72);
-  border: 1px solid color-mix(in oklab, var(--color-kelas-gold) 42%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-kelas-gold) 38%, transparent);
 }
 .phd-tier-EMAS .phd-tier-dot { background: var(--color-kelas-gold); }
 
 .phd-tier-PERAK {
-  background: color-mix(in oklab, var(--color-kelas-silver) 18%, #ffffff);
+  background: color-mix(in oklab, var(--color-kelas-silver) 16%, #ffffff);
   color: oklch(0.42 0.02 250);
-  border: 1px solid color-mix(in oklab, var(--color-kelas-silver) 42%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-kelas-silver) 38%, transparent);
 }
 .phd-tier-PERAK .phd-tier-dot { background: var(--color-kelas-silver); }
 
 .phd-tier-BIRU {
-  background: color-mix(in oklab, var(--color-kelas-blue) 13%, #ffffff);
+  background: color-mix(in oklab, var(--color-kelas-blue) 12%, #ffffff);
   color: var(--color-kelas-blue);
-  border: 1px solid color-mix(in oklab, var(--color-kelas-blue) 30%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-kelas-blue) 28%, transparent);
 }
 .phd-tier-BIRU .phd-tier-dot { background: var(--color-kelas-blue); }
 
@@ -382,40 +468,39 @@
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  height: 1.65rem;
-  padding: 0 0.55rem 0 0.25rem;
+  gap: 0.3rem;
+  height: 1.55rem;
+  padding: 0 0.5rem 0 0.22rem;
   border-radius: 999px;
-  border: 1px solid color-mix(in oklab, var(--color-foreground) 14%, transparent);
-  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(15, 42, 24, 0.14);
+  background: rgba(255, 255, 255, 0.95);
   color: var(--color-foreground);
-  font-size: 0.74rem;
+  font-size: 0.71rem;
   font-weight: 600;
   white-space: nowrap;
-  box-shadow: 0 3px 10px rgba(10, 42, 24, 0.14);
+  box-shadow: 0 2px 8px rgba(10, 42, 24, 0.12);
   cursor: pointer;
-  transition: transform 160ms ease, background 160ms ease, color 160ms ease;
+  transition: transform 150ms ease, background 150ms ease, color 150ms ease;
 }
 .phd-map-flag:hover,
 .phd-map-flag.is-selected {
   background: var(--color-primary);
   color: #ffffff;
   border-color: var(--color-primary);
-  transform: translate(-50%, -104%) scale(1.05);
+  transform: translate(-50%, -104%) scale(1.04);
   z-index: 30 !important;
 }
 .phd-map-flag-dot {
   display: inline-grid;
   place-items: center;
-  min-width: 1.25rem;
-  height: 1.15rem;
-  padding: 0 0.4rem;
+  min-width: 1.15rem;
+  height: 1.1rem;
+  padding: 0 0.35rem;
   border-radius: 999px;
   background: var(--color-primary);
   color: #ffffff;
-  font-size: 0.64rem;
+  font-size: 0.62rem;
   font-weight: 700;
-  letter-spacing: 0.01em;
 }
 .phd-map-flag:hover .phd-map-flag-dot,
 .phd-map-flag.is-selected .phd-map-flag-dot {
@@ -427,15 +512,15 @@
   pointer-events: none;
   position: absolute;
   z-index: 45;
-  width: 296px;
-  border-radius: 1rem;
+  width: 268px;
+  border-radius: 0.9rem;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.97);
-  backdrop-filter: blur(8px);
-  padding: 0.9rem 1rem;
-  box-shadow: 0 16px 36px -10px rgba(10, 42, 24, 0.22);
+  background: #ffffff;
+  padding: 0.75rem 0.9rem;
+  box-shadow: 0 12px 28px -8px rgba(10, 42, 24, 0.18);
 }
 
+/* Floating Zoom Controls (Right edge, Reference Layout) */
 .phd-map-zoom {
   position: absolute;
   bottom: 1rem;
@@ -443,84 +528,94 @@
   z-index: 32;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  border-radius: 0.75rem;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(6px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  transition: right 240ms cubic-bezier(0.32, 0.72, 0, 1);
+  gap: 0.3rem;
+  transition: right 220ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 .phd-map-zoom button {
-  width: 2.2rem;
-  height: 2.2rem;
+  width: 2rem;
+  height: 2rem;
   display: grid;
   place-items: center;
-  background: transparent;
-  border: 0;
-  border-top: 1px solid var(--border);
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid var(--border);
   color: var(--foreground);
-  font-size: 1.05rem;
+  font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
-}
-.phd-map-zoom button:first-child {
-  border-top: 0;
+  box-shadow: 0 2px 8px rgba(10, 36, 20, 0.08);
+  transition: background 140ms ease;
 }
 .phd-map-zoom button:hover {
-  background: var(--color-neutral-3);
+  background: #f2f5f2;
 }
 
+/* Floating Compact Legend (Bottom-left inside map) */
+.phd-map-legend-float {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  right: 3.35rem;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.75rem;
+  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  background: rgba(255, 255, 255, 0.92);
+  font-size: 0.68rem;
+  color: var(--muted-foreground);
+}
+@container (min-width: 768px) {
+  .phd-map-legend-float {
+    bottom: 0.85rem;
+    left: 0.95rem;
+    right: auto;
+    border-radius: 999px;
+    font-size: 0.71rem;
+  }
+}
+
+/* Floating Detail Card inside Map (Reference: Trishul Ltd card) */
 .phd-map-panel-desktop {
   position: absolute;
-  top: 0.85rem;
-  right: 0.85rem;
-  bottom: 0.85rem;
-  width: 364px;
+  top: 0.95rem;
+  right: 0.95rem;
+  width: 344px;
+  max-height: calc(100% - 1.9rem);
   z-index: 35;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 1.15rem;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.97);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 18px 40px -12px rgba(8, 38, 22, 0.22);
+  border-radius: 1.1rem;
+  border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
+  background: #ffffff;
+  box-shadow: 0 16px 36px -12px rgba(8, 38, 22, 0.2);
 }
 
 .phd-map-panel-mobile {
   border-top: 1px solid var(--border);
-  background: var(--card);
-}
-
-.phd-legend-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.75rem 1.25rem;
-  border-top: 1px solid var(--border);
-  background: var(--card);
-  font-size: 0.82rem;
+  background: #ffffff;
 }
 
 .phd-ramp-swatch {
   display: inline-block;
-  width: 1.35rem;
-  height: 0.65rem;
-  border-radius: 3px;
+  width: 0.9rem;
+  height: 0.5rem;
+  border-radius: 2px;
   border: 1px solid rgba(0, 0, 0, 0.08);
 }
 
 /* Stacked tier bar */
 .phd-tier-bar {
   display: flex;
-  height: 0.55rem;
+  height: 0.48rem;
   width: 100%;
   overflow: hidden;
   border-radius: 999px;
-  background: var(--color-neutral-3);
+  background: #edf0ed;
 }
 .phd-tier-seg-PLATINUM { background: var(--color-kelas-platinum); }
 .phd-tier-seg-EMAS { background: var(--color-kelas-gold); }
@@ -529,19 +624,19 @@
 
 /* Sections & Grids */
 .phd-section {
-  margin-top: 2.25rem;
+  margin-top: 1.5rem;
 }
 
 .phd-section-head {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-  margin-bottom: 1.15rem;
+  margin-bottom: 0.95rem;
 }
 @container (min-width: 768px) {
   .phd-section-head {
     flex-direction: row;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
   }
 }
@@ -549,20 +644,18 @@
 .phd-section-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.45rem;
-  font-weight: 600;
+  font-size: 1.25rem;
+  font-weight: 400;
   letter-spacing: -0.015em;
 }
-.phd-section-sub {
-  margin: 0.25rem 0 0;
-  font-size: 0.9rem;
-  color: var(--muted-foreground);
+.phd-section-title strong {
+  font-weight: 600;
 }
 
 .phd-grid-4 {
   display: grid;
   grid-template-columns: repeat(1, minmax(0, 1fr));
-  gap: 0.9rem;
+  gap: 0.85rem;
 }
 @container (min-width: 640px) {
   .phd-grid-4 {
@@ -578,7 +671,7 @@
 .phd-grid-3 {
   display: grid;
   grid-template-columns: repeat(1, minmax(0, 1fr));
-  gap: 1rem;
+  gap: 0.85rem;
 }
 @container (min-width: 900px) {
   .phd-grid-3 {
@@ -589,7 +682,7 @@
 .phd-product-grid {
   display: grid;
   grid-template-columns: repeat(1, minmax(0, 1fr));
-  gap: 1rem;
+  gap: 0.95rem;
 }
 @container (min-width: 640px) {
   .phd-product-grid {
@@ -604,24 +697,24 @@
 
 .phd-card {
   border-radius: 1.15rem;
-  border: 1px solid var(--border);
-  background: var(--card);
-  padding: 1.15rem 1.25rem;
-  transition: border-color 180ms ease, box-shadow 180ms ease;
+  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+  background: #ffffff;
+  padding: 1rem 1.15rem;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 .phd-card.is-clickable {
   cursor: pointer;
 }
 .phd-card.is-clickable:hover {
   border-color: color-mix(in oklab, var(--color-primary) 42%, var(--border));
-  box-shadow: 0 10px 24px -10px rgba(10, 48, 26, 0.12);
+  box-shadow: 0 8px 20px -10px rgba(10, 48, 26, 0.1);
 }
 .phd-card.is-selected {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 18%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 16%, transparent);
 }
 
-/* Tables */
+/* Tables (Minimalist Clean) */
 .phd-table-wrap {
   width: 100%;
   overflow-x: auto;
@@ -629,33 +722,34 @@
 .phd-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.86rem;
+  font-size: 0.84rem;
 }
 .phd-table th {
   text-align: left;
-  padding: 0.75rem 1rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  padding: 0.65rem 1rem;
+  font-size: 0.72rem;
+  font-weight: 500;
   color: var(--muted-foreground);
-  background: var(--color-neutral-2);
-  border-bottom: 1px solid var(--border);
+  background: #ffffff;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
   white-space: nowrap;
 }
 .phd-table td {
-  padding: 0.82rem 1rem;
-  border-bottom: 1px solid var(--border);
+  padding: 0.72rem 1rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
   vertical-align: middle;
 }
+.phd-table tbody tr:last-child td {
+  border-bottom: 0;
+}
 .phd-table tbody tr {
-  transition: background 140ms ease;
+  transition: background 130ms ease;
 }
 .phd-table tbody tr:hover {
-  background: var(--color-neutral-2);
+  background: #f8faf8;
 }
 .phd-table tbody tr.is-active {
-  background: color-mix(in oklab, var(--color-primary) 8%, transparent);
+  background: color-mix(in oklab, var(--color-primary) 7%, transparent);
 }
 .phd-num {
   text-align: right !important;
@@ -666,25 +760,25 @@
 .phd-check-row {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.22rem;
 }
 .phd-check-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 0.4rem;
-  padding: 0.15rem 0.4rem;
-  font-size: 0.68rem;
+  border-radius: 0.35rem;
+  padding: 0.14rem 0.38rem;
+  font-size: 0.66rem;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
 .phd-check-chip.is-ok {
-  background: color-mix(in oklab, var(--color-status-ok) 15%, #ffffff);
+  background: color-mix(in oklab, var(--color-status-ok) 14%, #ffffff);
   color: var(--color-status-ok);
-  border: 1px solid color-mix(in oklab, var(--color-status-ok) 30%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-status-ok) 28%, transparent);
 }
 .phd-check-chip.is-miss {
-  background: var(--color-neutral-3);
+  background: #f2f4f2;
   color: var(--muted-foreground);
   border: 1px solid var(--border);
 }
@@ -694,21 +788,21 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.45rem;
+  gap: 0.4rem;
   border-radius: 999px;
-  padding: 0.48rem 1rem;
-  font-size: 0.84rem;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.8rem;
   font-weight: 500;
   cursor: pointer;
   border: 1px solid var(--border);
-  background: var(--background);
+  background: #ffffff;
   color: var(--foreground);
   text-decoration: none;
   white-space: nowrap;
-  transition: all 160ms ease;
+  transition: all 150ms ease;
 }
 .phd-btn:hover:not(:disabled) {
-  background: var(--color-neutral-2);
+  background: #f5f7f5;
   border-color: color-mix(in oklab, var(--color-primary) 40%, var(--border));
 }
 .phd-btn:disabled {
@@ -731,23 +825,22 @@
   position: fixed;
   inset: 0;
   z-index: 80;
-  background: rgba(12, 28, 18, 0.42);
-  backdrop-filter: blur(2px);
+  background: rgba(12, 28, 18, 0.38);
   display: flex;
   justify-content: flex-end;
 }
 .phd-drawer-panel {
-  width: min(560px, 100vw);
+  width: min(540px, 100vw);
   height: 100%;
-  background: var(--background);
+  background: #ffffff;
   border-left: 1px solid var(--border);
-  box-shadow: -20px 0 48px rgba(0, 0, 0, 0.18);
+  box-shadow: -16px 0 40px rgba(0, 0, 0, 0.14);
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 .phd-drawer-head {
-  padding: 1.15rem 1.35rem;
+  padding: 1.05rem 1.25rem;
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: flex-start;
@@ -755,7 +848,7 @@
   gap: 1rem;
 }
 .phd-drawer-body {
-  padding: 1.25rem 1.35rem 2rem;
+  padding: 1.15rem 1.25rem 2rem;
   overflow-y: auto;
   flex: 1;
 }
@@ -763,21 +856,21 @@
 .phd-kv-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
+  gap: 0.65rem;
 }
 .phd-kv-box {
-  border-radius: 0.85rem;
-  border: 1px solid var(--border);
-  background: var(--color-neutral-2);
-  padding: 0.7rem 0.85rem;
+  border-radius: 0.75rem;
+  border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+  background: #f8faf8;
+  padding: 0.6rem 0.78rem;
 }
 .phd-kv-lbl {
-  font-size: 0.73rem;
+  font-size: 0.71rem;
   color: var(--muted-foreground);
 }
 .phd-kv-val {
-  margin-top: 0.2rem;
-  font-size: 0.95rem;
+  margin-top: 0.18rem;
+  font-size: 0.92rem;
   font-weight: 600;
   color: var(--foreground);
 }
