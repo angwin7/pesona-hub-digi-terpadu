@@ -97,10 +97,28 @@
   function tierLabel(tier) {
     var t = String(tier || "").toUpperCase();
     if (t === "PLATINUM") return "Platinum";
-    if (t === "EMAS" || t === "GOLD") return "Gold (Emas)";
-    if (t === "PERAK" || t === "SILVER") return "Silver (Perak)";
-    if (t === "BIRU" || t === "BLUE") return "Blue (Biru)";
+    if (t === "EMAS" || t === "GOLD") return "Gold";
+    if (t === "PERAK" || t === "SILVER") return "Silver";
+    if (t === "BIRU" || t === "BLUE") return "Blue";
     return tier || "-";
+  }
+
+  function renderGroupedTiers(h, kupsList) {
+    var list = kupsList || [];
+    if (!list.length) return h("span", { style: { color: "var(--muted-foreground)" } }, "-");
+    var counts = { PLATINUM: 0, EMAS: 0, PERAK: 0, BIRU: 0 };
+    list.forEach(function (k) {
+      var key = tierKey(k && k.kelas);
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    var order = ["PLATINUM", "EMAS", "PERAK", "BIRU"].filter(function (k) { return counts[k] > 0; });
+    return h(
+      "div",
+      { style: { display: "flex", flexWrap: "wrap", gap: "0.3rem" } },
+      order.map(function (k) {
+        return h("span", { key: k }, renderTierBadge(h, k, counts[k] > 1 ? counts[k] : null));
+      })
+    );
   }
 
   function tierKey(tier) {
@@ -138,6 +156,36 @@
       emas > 0 ? h("span", { className: "phd-tier-seg-EMAS", style: { width: ((emas / tot) * 100).toFixed(2) + "%" } }) : null,
       perak > 0 ? h("span", { className: "phd-tier-seg-PERAK", style: { width: ((perak / tot) * 100).toFixed(2) + "%" } }) : null,
       biru > 0 ? h("span", { className: "phd-tier-seg-BIRU", style: { width: ((biru / tot) * 100).toFixed(2) + "%" } }) : null
+    );
+  }
+
+  function renderSparkline(h, pts, stroke) {
+    var d = pts.map(function (p, i) { return (i === 0 ? "M" : "L") + p[0] + "," + p[1]; }).join(" ");
+    var last = pts[pts.length - 1];
+    return h(
+      "svg",
+      { className: "phd-kpi-spark", viewBox: "0 0 72 22", fill: "none", "aria-hidden": "true" },
+      h("path", { d: d, stroke: stroke || "#4b6355", strokeWidth: 1.35, strokeLinecap: "round", strokeLinejoin: "round" }),
+      h("circle", { cx: last[0], cy: last[1], r: 2.3, fill: stroke || "#035925" })
+    );
+  }
+
+  function renderKpiIcon(h, kind) {
+    var paths = {
+      nte: "M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6",
+      kups: "M3 21h18M5 21V7l8-4v18M19 21V11l-6-4",
+      kps: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87",
+      tier: "M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z",
+      prod: "M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"
+    };
+    return h(
+      "span",
+      { className: "phd-kpi-icon", "aria-hidden": "true" },
+      h(
+        "svg",
+        { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
+        h("path", { d: paths[kind] || paths.kups })
+      )
     );
   }
 
@@ -181,8 +229,8 @@
   function categoryShortLabel(cat) {
     var c = String(cat || "").toUpperCase();
     if (c.indexOf("BUKAN KAYU") !== -1) return "HHBK";
-    if (c.indexOf("KAYU") !== -1) return "HHK (Kayu)";
-    if (c.indexOf("JASA") !== -1) return "Jasling / Ekowisata";
+    if (c.indexOf("KAYU") !== -1) return "HHK";
+    if (c.indexOf("JASA") !== -1) return "Ekowisata";
     return titleCaseWords(cat);
   }
 
@@ -317,6 +365,14 @@
     var rankSortState = React.useState("nte");
     var rankSort = rankSortState[0];
     var setRankSort = rankSortState[1];
+
+    var statsTabState = React.useState("kelas");
+    var statsTab = statsTabState[0];
+    var setStatsTab = statsTabState[1];
+
+    var showAllProvState = React.useState(false);
+    var showAllProv = showAllProvState[0];
+    var setShowAllProv = showAllProvState[1];
 
     var viewState = React.useState({ k: 1, tx: 0, ty: 0 });
     var view = viewState[0];
@@ -627,18 +683,17 @@
         { style: { display: "flex", flexDirection: "column", height: "100%" } },
         h(
           "div",
-          { style: { padding: "1rem 1.15rem", borderBottom: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.75rem" } },
+          { style: { padding: "0.95rem 1.15rem", borderBottom: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.75rem" } },
           h(
             "div",
             null,
-            h("span", { className: "phd-claim-tag" }, "Kode Prov " + (selectedData.KODE_PROV || "-")),
-            h("h3", { style: { margin: "0.35rem 0 0", fontSize: "1.2rem", fontWeight: 600 } }, selectedProv.name),
+            h("h3", { style: { margin: 0, fontSize: "1.15rem", fontWeight: 600 } }, selectedProv.name),
             h(
               "p",
               { style: { margin: "0.15rem 0 0", fontSize: "0.8rem", color: "var(--muted-foreground)" } },
               selectedData.total_kups > 0
-                ? formatNum(selectedData.total_komoditas) + " komoditas tercatat · " + formatNum(selectedCurated.count) + " produk di etalase kurasi"
-                : "Belum ada KUPS perhutanan sosial tercatat di API GoKUPS"
+                ? formatNum(selectedData.total_komoditas) + " komoditas · " + formatNum(selectedCurated.count) + " produk etalase"
+                : "Belum ada data KUPS"
             )
           ),
           h(
@@ -646,7 +701,7 @@
             {
               type: "button",
               className: "phd-btn",
-              style: { padding: "0.28rem 0.65rem", fontSize: "0.78rem" },
+              style: { padding: "0.26rem 0.65rem", fontSize: "0.78rem" },
               onClick: function () { setSelectedSlug(null); }
             },
             "Tutup"
@@ -654,21 +709,21 @@
         ),
         h(
           "div",
-          { style: { padding: "1rem 1.15rem", overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: "1rem" } },
+          { style: { padding: "0.95rem 1.15rem", overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: "0.95rem" } },
           h(
             "div",
             { className: "phd-kv-grid" },
             h(
               "div",
               { className: "phd-kv-box" },
-              h("div", { className: "phd-kv-lbl" }, "Nilai Ekonomi (NTE)"),
+              h("div", { className: "phd-kv-lbl" }, "Nilai Ekonomi"),
               h("div", { className: "phd-kv-val", style: { color: "var(--color-primary)" } }, formatRpShort(selectedData.total_nilai_ekonomi))
             ),
             h(
               "div",
               { className: "phd-kv-box" },
-              h("div", { className: "phd-kv-lbl" }, "Total Unit KUPS"),
-              h("div", { className: "phd-kv-val" }, formatNum(selectedData.total_kups) + " unit")
+              h("div", { className: "phd-kv-lbl" }, "Unit KUPS"),
+              h("div", { className: "phd-kv-val" }, formatNum(selectedData.total_kups))
             )
           ),
           h(
@@ -677,7 +732,7 @@
             h(
               "div",
               { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.45rem", fontSize: "0.78rem", fontWeight: 600 } },
-              h("span", null, "Sebaran 4 Kelas KUPS"),
+              h("span", null, "Kelas KUPS"),
               h("span", { style: { color: "var(--color-primary)" } }, formatNum(Number(selectedData.count_platinum || 0) + Number(selectedData.count_emas || 0)) + " Gold & Platinum")
             ),
             renderTierBar(h, selectedData),
@@ -694,10 +749,10 @@
             ? h(
                 "div",
                 null,
-                h("div", { style: { fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.45rem" } }, "Komoditas Unggulan (NTE Rupiah)"),
+                h("div", { style: { fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.45rem" } }, "Komoditas Utama"),
                 h(
                   "div",
-                  { style: { display: "flex", flexDirection: "column", gap: "0.38rem" } },
+                  { style: { display: "flex", flexDirection: "column", gap: "0.35rem" } },
                   tops.slice(0, 5).map(function (c) {
                     return h(
                       "button",
@@ -713,7 +768,7 @@
                           alignItems: "center",
                           justifyContent: "space-between",
                           gap: "0.5rem",
-                          padding: "0.45rem 0.65rem",
+                          padding: "0.42rem 0.65rem",
                           borderRadius: "0.65rem",
                           border: "1px solid var(--border)",
                           background: "var(--color-neutral-2)",
@@ -726,7 +781,7 @@
                         "span",
                         { style: { fontWeight: 500 } },
                         titleCaseWords(c.komoditas),
-                        h("span", { style: { marginLeft: "0.4rem", fontSize: "0.72rem", color: "var(--muted-foreground)" } }, "(" + categoryShortLabel(c.kategori) + ")")
+                        h("span", { style: { marginLeft: "0.4rem", fontSize: "0.72rem", color: "var(--muted-foreground)" } }, categoryShortLabel(c.kategori))
                       ),
                       h("span", { style: { fontWeight: 600, fontVariantNumeric: "tabular-nums", color: "var(--color-primary)" } }, formatRpShort(c.total_nilai))
                     );
@@ -736,7 +791,7 @@
             : null,
           h(
             "div",
-            { style: { display: "flex", flexDirection: "column", gap: "0.45rem", marginTop: "auto", paddingTop: "0.4rem" } },
+            { style: { display: "flex", flexDirection: "column", gap: "0.4rem", marginTop: "auto", paddingTop: "0.35rem" } },
             dbProv
               ? h(
                   "button",
@@ -745,186 +800,177 @@
                     className: "phd-btn phd-btn-primary",
                     onClick: function () { PHD.go("#/direktori?prov=" + encodeURIComponent(dbProv)); }
                   },
-                  "Lihat Direktori SK & Luas Lahan " + selectedProv.name
+                  "Direktori KUPS " + selectedProv.name
                 )
               : null,
-            dbProv
-              ? h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "phd-btn",
-                    onClick: function () { PHD.go("#/progres?prov=" + encodeURIComponent(dbProv)); }
-                  },
-                  "Cek Nominasi KUPS Siap Naik Kelas"
-                )
-              : null,
-            selectedCurated && selectedCurated.count > 0
-              ? h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "phd-btn",
-                    onClick: function () { PHD.go("#/katalog?prov=" + encodeURIComponent(selectedProv.id)); }
-                  },
-                  "Buka " + formatNum(selectedCurated.count) + " Produk Kurasi di Katalog"
-                )
-              : null
+            h(
+              "div",
+              { style: { display: "flex", gap: "0.4rem" } },
+              dbProv
+                ? h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "phd-btn",
+                      style: { flex: 1 },
+                      onClick: function () { PHD.go("#/progres?prov=" + encodeURIComponent(dbProv)); }
+                    },
+                    "Progres Kelas"
+                  )
+                : null,
+              selectedCurated && selectedCurated.count > 0
+                ? h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "phd-btn",
+                      style: { flex: 1 },
+                      onClick: function () { PHD.go("#/katalog?prov=" + encodeURIComponent(selectedProv.id)); }
+                    },
+                    "Produk (" + formatNum(selectedCurated.count) + ")"
+                  )
+                : null
+            )
           )
         )
       );
     }
 
     var kpi = overview.kpi || SNAP.overview.kpi;
-    var heroSection = h(
+    var tierCounts = { PLATINUM: 0, EMAS: 0, PERAK: 0, BIRU: 0 };
+    (overview.tierDistribution || (SNAP.overview && SNAP.overview.tierDistribution) || []).forEach(function (t) {
+      var k = String(t.kelas || "").toUpperCase();
+      if (tierCounts[k] !== undefined) tierCounts[k] = Number(t.count || 0);
+    });
+    if (!tierCounts.PLATINUM && !tierCounts.EMAS) {
+      tierCounts = { PLATINUM: 143, EMAS: 1648, PERAK: 6469, BIRU: 8562 };
+    }
+
+    var modeToggle = h(
       "div",
-      { className: "phd-hero" },
+      { className: "phd-seg-group", role: "tablist", "aria-label": "Mode peta" },
       h(
-        "section",
-        { className: "phd-hero-inner" },
-        h(
-          "div",
-          { className: "phd-hero-top" },
-          h(
-            "span",
-            { className: "phd-hero-badge" },
-            h("span", { className: "phd-dot-signal", "aria-hidden": "true" }),
-            "Peta Data Terpadu · GoKUPS x Pesona Hub Digi"
-          ),
-          h(
-            "span",
-            { className: "phd-live-pill" },
-            "SUDAH DIKETAHUI · ",
-            liveStatus === "live" ? "Tersambung Live API kups.ditpps.com" : "Data Terverifikasi GoKUPS Ditjen PS"
-          )
-        ),
-        h(
-          "div",
-          { className: "phd-hero-grid" },
-          h(
-            "div",
-            { className: "phd-hero-copy" },
-            h("h1", { className: "phd-hero-title" }, "Data KUPS & Produk Perhutanan Sosial, dari Aceh sampai Papua."),
-            h(
-              "p",
-              { className: "phd-hero-desc" },
-              "Mengintegrasikan data populasi 16.822 KUPS pemegang SK resmi, Nilai Transaksi Ekonomi (Rupiah), dan progres 4 kelas KUPS dengan 295 produk kurasi siap kerja sama di etalase Pesona Hub Digi."
-            ),
-            h(
-              "div",
-              { className: "phd-mode-bar", role: "tablist", "aria-label": "Mode peta data" },
-              h(
-                "button",
-                {
-                  type: "button",
-                  role: "tab",
-                  "aria-selected": mode === "terpadu",
-                  className: "phd-mode-btn" + (mode === "terpadu" ? " is-active" : ""),
-                  onClick: function () { setMode("terpadu"); }
-                },
-                "Data Nasional GoKUPS (16.822 KUPS · Rp 6,03 T)"
-              ),
-              h(
-                "button",
-                {
-                  type: "button",
-                  role: "tab",
-                  "aria-selected": mode === "etalase",
-                  className: "phd-mode-btn" + (mode === "etalase" ? " is-active" : ""),
-                  onClick: function () { setMode("etalase"); }
-                },
-                "Peta Etalase Produk Kurasi (295 Produk)"
-              )
-            )
-          ),
-          h(
-            "dl",
-            { className: "phd-hero-kpis" },
-            h(
-              "div",
-              null,
-              h("dt", { className: "phd-hero-kpi-val" }, formatRpShort(kpi.total_nilai_ekonomi)),
-              h("dd", { className: "phd-hero-kpi-lbl" }, "Nilai Transaksi Ekonomi")
-            ),
-            h(
-              "div",
-              null,
-              h("dt", { className: "phd-hero-kpi-val" }, formatNum(kpi.total_kups)),
-              h("dd", { className: "phd-hero-kpi-lbl" }, "Unit KUPS · " + formatNum(kpi.total_kps) + " SK")
-            ),
-            h(
-              "div",
-              null,
-              h("dt", { className: "phd-hero-kpi-val" }, formatNum(totalGoldPlat)),
-              h("dd", { className: "phd-hero-kpi-lbl" }, "KUPS Gold & Platinum")
-            ),
-            h(
-              "div",
-              null,
-              h("dt", { className: "phd-hero-kpi-val" }, formatNum(PHD.catalog ? PHD.catalog.count : 295)),
-              h("dd", { className: "phd-hero-kpi-lbl" }, "Produk Kurasi Etalase")
-            )
-          )
-        )
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          "aria-selected": mode === "terpadu",
+          className: "phd-seg-btn" + (mode === "terpadu" ? " is-active" : ""),
+          onClick: function () { setMode("terpadu"); }
+        },
+        "Data KUPS"
+      ),
+      h(
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          "aria-selected": mode === "etalase",
+          className: "phd-seg-btn" + (mode === "etalase" ? " is-active" : ""),
+          onClick: function () { setMode("etalase"); }
+        },
+        "Peta Etalase"
       )
     );
 
     if (mode === "etalase") {
       return h(
-        React.Fragment,
-        null,
-        heroSection,
+        "div",
+        { className: "phd-shell" },
         h(
           "div",
-          { style: { marginTop: "-2rem" } },
-          h(PHD.OrigPetaPage, { rootW: rootW, params: params })
-        )
+          { className: "phd-container", style: { paddingBottom: "0.75rem" } },
+          h(
+            "div",
+            { className: "phd-page-top", style: { marginBottom: "0.5rem" } },
+            h("h1", { className: "phd-page-title" }, "Peta ", h("strong", null, "Etalase")),
+            modeToggle
+          )
+        ),
+        h(PHD.OrigPetaPage, { rootW: rootW, params: params })
       );
     }
 
-    var stageHeight = Math.round(Math.max(320, Math.min(520, (Math.min(rootW, 1256) / 1000) * 381.7 + 56)));
+    var stageHeight = Math.round(Math.max(340, Math.min(490, (Math.min(rootW, 1320) / 1000) * 355 + 44)));
     var lonLines = [100, 105, 110, 115, 120, 125, 130, 135, 140];
     var latLines = [5, -5, -10];
+    var visibleRankingRows = showAllProv || rankSearch.trim() ? rankingRows : rankingRows.slice(0, 8);
+    var catTotalNte = categoriesSummary.reduce(function (acc, c) { return acc + Number(c.total_nilai || 0); }, 0) || 1;
+    var catColors = ["#035925", "#2d8a4e", "#6ec485", "#94a3b8"];
 
     return h(
-      React.Fragment,
-      null,
-      heroSection,
+      "div",
+      { className: "phd-shell" },
       h(
         "main",
-        { className: "phd-main" },
-        /* 1. ELEVATED MAP CARD */
+        { className: "phd-container" },
+        /* 1. MAP HERO CANVAS WITH INTEGRATED TOP FILTER BAR */
         h(
           "section",
-          { className: "phd-surface-card", "aria-label": "Peta Sebaran KUPS dan Nilai Ekonomi 38 Provinsi" },
-          /* Primary lens toolbar */
+          { className: "phd-map-hero", "aria-label": "Peta Sebaran KUPS 38 Provinsi" },
           h(
             "div",
-            { className: "phd-toolbar" },
+            { className: "phd-map-topbar" },
             h(
               "div",
-              { className: "phd-pill-row", role: "group", "aria-label": "Lensa indikator peta" },
-              [
-                { id: "nte", label: "Nilai Ekonomi (NTE Rp)" },
-                { id: "kups", label: "Populasi KUPS (16.822)" },
-                { id: "gold_plat", label: "Kelas Gold & Platinum (" + formatNum(totalGoldPlat) + ")" },
-                { id: "komoditas", label: "Sebaran Komoditas Live" }
-              ].map(function (item) {
-                return h(
-                  "button",
-                  {
-                    key: item.id,
-                    type: "button",
-                    className: "phd-pill" + (metric === item.id ? " is-active" : ""),
-                    onClick: function () { setMetric(item.id); }
-                  },
-                  item.label
-                );
-              })
+              { className: "phd-map-title-wrap" },
+              h("h1", { className: "phd-map-title" }, h("strong", null, "Sebaran"), " KUPS"),
+              modeToggle
             ),
             h(
               "div",
-              { style: { display: "flex", alignItems: "center", gap: "0.5rem", flexShrink: 0 } },
+              { className: "phd-filter-bar" },
+              h(
+                "select",
+                {
+                  className: "phd-select",
+                  "aria-label": "Indikator peta",
+                  value: metric,
+                  onChange: function (e) { setMetric(e.target.value); }
+                },
+                h("option", { value: "nte" }, "Nilai Ekonomi"),
+                h("option", { value: "kups" }, "Unit KUPS"),
+                h("option", { value: "gold_plat" }, "Gold & Platinum"),
+                h("option", { value: "komoditas" }, "Per Komoditas")
+              ),
+              metric === "nte"
+                ? h(
+                    "select",
+                    {
+                      className: "phd-select",
+                      "aria-label": "Filter sektor",
+                      value: categoryFilter,
+                      onChange: function (e) { setCategoryFilter(e.target.value || "ALL"); }
+                    },
+                    h("option", { value: "ALL" }, "Semua Sektor"),
+                    categoriesSummary.map(function (cat) {
+                      var key = String(cat.kategori_komoditas || "").toUpperCase();
+                      return h(
+                        "option",
+                        { key: key, value: key },
+                        categoryShortLabel(cat.kategori_komoditas)
+                      );
+                    })
+                  )
+                : null,
+              metric === "komoditas"
+                ? h(
+                    "select",
+                    {
+                      className: "phd-select",
+                      "aria-label": "Pilih komoditas",
+                      value: activeKomoditas,
+                      onChange: function (e) { setActiveKomoditas(e.target.value); }
+                    },
+                    topCommodityOptions.map(function (c) {
+                      return h(
+                        "option",
+                        { key: c.komoditas, value: c.komoditas },
+                        titleCaseWords(c.komoditas)
+                      );
+                    })
+                  )
+                : null,
               h(
                 "select",
                 {
@@ -933,99 +979,16 @@
                   value: selectedSlug || "",
                   onChange: function (e) { setSelectedSlug(e.target.value || null); }
                 },
-                h("option", { value: "" }, "Semua Provinsi (38)"),
+                h("option", { value: "" }, "Semua Provinsi"),
                 PHD.provinces
                   .slice()
                   .sort(function (a, b) { return a.name.localeCompare(b.name, "id"); })
                   .map(function (p) {
-                    var cnt = (bySlug[p.id] && bySlug[p.id].total_kups) || 0;
-                    return h("option", { key: p.id, value: p.id }, p.name + " (" + formatNum(cnt) + " KUPS)");
+                    return h("option", { key: p.id, value: p.id }, p.name);
                   })
               )
             )
           ),
-          /* Secondary filter bar: Category OR Live Commodity distribution */
-          metric !== "komoditas"
-            ? h(
-                "div",
-                { className: "phd-toolbar-sub" },
-                h(
-                  "div",
-                  { className: "phd-pill-row" },
-                  h(
-                    "button",
-                    {
-                      type: "button",
-                      className: "phd-pill" + (categoryFilter === "ALL" ? " is-active" : ""),
-                      onClick: function () { setCategoryFilter("ALL"); }
-                    },
-                    "Semua Sektor Non-Karbon"
-                  ),
-                  categoriesSummary.map(function (cat) {
-                    var key = String(cat.kategori_komoditas || "").toUpperCase();
-                    return h(
-                      "button",
-                      {
-                        key: key,
-                        type: "button",
-                        className: "phd-pill" + (categoryFilter === key ? " is-active" : ""),
-                        onClick: function () { setCategoryFilter(categoryFilter === key ? "ALL" : key); }
-                      },
-                      categoryShortLabel(cat.kategori_komoditas),
-                      h("span", { className: "phd-pill-count" }, formatRpShort(cat.total_nilai) + " · " + cat.komoditas_count + " komoditas")
-                    );
-                  })
-                ),
-                h("span", { className: "phd-claim-tag" }, "SUDAH DIKETAHUI · Fokus HHBK, HHK & Ekowisata (Karbon di SIREMI)")
-              )
-            : h(
-                "div",
-                { className: "phd-toolbar-sub" },
-                h(
-                  "div",
-                  { className: "phd-pill-row" },
-                  ["BIJI KOPI", "TBS", "JAGUNG", "GETAH", "MADU", "KAKAO", "GULA AREN", "WISATA ALAM"].map(function (kom) {
-                    return h(
-                      "button",
-                      {
-                        key: kom,
-                        type: "button",
-                        className: "phd-pill" + (activeKomoditas === kom ? " is-active" : ""),
-                        onClick: function () { setActiveKomoditas(kom); }
-                      },
-                      titleCaseWords(kom)
-                    );
-                  }),
-                  h(
-                    "select",
-                    {
-                      className: "phd-select",
-                      "aria-label": "Pilih komoditas lainnya",
-                      value: activeKomoditas,
-                      onChange: function (e) { setActiveKomoditas(e.target.value); }
-                    },
-                    topCommodityOptions.map(function (c) {
-                      return h(
-                        "option",
-                        { key: c.komoditas, value: c.komoditas },
-                        titleCaseWords(c.komoditas) + " (" + formatRpShort(c.total_nilai) + ")"
-                      );
-                    })
-                  )
-                ),
-                commData && commData.summary
-                  ? h(
-                      "div",
-                      { style: { fontSize: "0.8rem", color: "var(--muted-foreground)" } },
-                      commLoading ? "Memuat sebaran komoditas..." : (
-                        titleCaseWords(commData.summary.komoditas) + ": " +
-                        formatRpShort(commData.summary.total_nilai) + " di " +
-                        formatNum(commData.summary.provinsi_count) + " provinsi (" +
-                        formatNum(commData.summary.lembaga_count) + " KPS)"
-                      )
-                    )
-                  : null
-              ),
           /* Interactive SVG Map Stage */
           h(
             "div",
@@ -1172,28 +1135,6 @@
                   "Seluruh Indonesia"
                 )
               : null,
-            /* Helper hint bottom-left */
-            !selectedSlug && !hoveredProv && rootW >= 720
-              ? h(
-                  "div",
-                  {
-                    style: {
-                      position: "absolute",
-                      left: "1rem",
-                      bottom: "1rem",
-                      zIndex: 20,
-                      pointerEvents: "none",
-                      borderRadius: "999px",
-                      border: "1px solid var(--border)",
-                      background: "rgba(255,255,255,0.88)",
-                      padding: "0.35rem 0.85rem",
-                      fontSize: "0.8rem",
-                      color: "var(--muted-foreground)"
-                    }
-                  },
-                  "Arahkan kursor ke provinsi untuk ringkasan NTE & kelas KUPS, klik untuk detail wilayah"
-                )
-              : null,
             /* Zoom Buttons */
             h(
               "div",
@@ -1226,193 +1167,156 @@
                     ),
                     h(
                       "div",
-                      { style: { marginTop: "0.4rem", fontSize: "0.78rem", color: "var(--muted-foreground)", display: "flex", justifyContent: "space-between" } },
-                      h("span", null, formatNum(hoveredData.total_kups) + " Unit KUPS"),
-                      h("span", null, formatNum(hCurated.count) + " Produk Etalase")
+                      { style: { marginTop: "0.35rem", fontSize: "0.78rem", color: "var(--muted-foreground)", display: "flex", justifyContent: "space-between" } },
+                      h("span", null, formatNum(hoveredData.total_kups) + " KUPS"),
+                      h("span", null, formatNum(hCurated.count) + " produk")
                     ),
-                    h("div", { style: { marginTop: "0.5rem" } }, renderTierBar(h, hoveredData)),
+                    h("div", { style: { marginTop: "0.45rem" } }, renderTierBar(h, hoveredData)),
                     h(
                       "div",
-                      { style: { marginTop: "0.45rem", display: "flex", justifyContent: "space-between", fontSize: "0.72rem", color: "var(--muted-foreground)" } },
-                      h("span", null, "Plat: " + formatNum(hoveredData.count_platinum)),
-                      h("span", null, "Gold: " + formatNum(hoveredData.count_emas)),
-                      h("span", null, "Perak: " + formatNum(hoveredData.count_perak)),
-                      h("span", null, "Biru: " + formatNum(hoveredData.count_biru))
+                      { style: { marginTop: "0.4rem", display: "flex", justifyContent: "space-between", fontSize: "0.72rem", color: "var(--muted-foreground)" } },
+                      h("span", null, "Plat " + formatNum(hoveredData.count_platinum)),
+                      h("span", null, "Gold " + formatNum(hoveredData.count_emas)),
+                      h("span", null, "Silver " + formatNum(hoveredData.count_perak)),
+                      h("span", null, "Blue " + formatNum(hoveredData.count_biru))
                     ),
                     hTops.length > 0
                       ? h(
                           "div",
-                          { style: { marginTop: "0.55rem", paddingTop: "0.5rem", borderTop: "1px solid var(--border)", fontSize: "0.75rem" } },
-                          "Unggulan: ",
-                          h("strong", null, hTops.slice(0, 3).map(function (c) { return titleCaseWords(c.komoditas); }).join(", "))
+                          { style: { marginTop: "0.5rem", paddingTop: "0.45rem", borderTop: "1px solid var(--border)", fontSize: "0.75rem", color: "var(--muted-foreground)" } },
+                          h("strong", { style: { color: "var(--foreground)" } }, hTops.slice(0, 3).map(function (c) { return titleCaseWords(c.komoditas); }).join(", "))
                         )
                       : null
                   );
                 })()
               : null,
             /* Desktop Floating Right Detail Panel */
-            isDesktop && selectedProv ? h("aside", { className: "phd-map-panel-desktop" }, renderSelectedPanel()) : null
-          ),
-          /* Legend Footer */
-          h(
-            "div",
-            { className: "phd-legend-bar" },
+            isDesktop && selectedProv ? h("aside", { className: "phd-map-panel-desktop" }, renderSelectedPanel()) : null,
+            /* Floating Compact Scale Legend (bottom-left inside map) */
             h(
               "div",
-              { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.6rem" } },
-              h("span", { style: { fontWeight: 600 } }, "Skala Peta:"),
+              { className: "phd-map-legend-float" },
+              h("span", { style: { fontWeight: 600, color: "var(--foreground)" } }, "Skala"),
               h(
                 "span",
-                { style: { display: "inline-flex", alignItems: "center", gap: "0.3rem" } },
+                { style: { display: "inline-flex", alignItems: "center", gap: "0.25rem" } },
                 h("span", { className: "phd-ramp-swatch", style: { background: "var(--color-land)" } }),
                 "0"
               ),
               bins.map(function (b, idx) {
                 var next = bins[idx + 1];
-                var lbl = next ? formatMetricShort(b) + " s/d " + formatMetricShort(next) : ">= " + formatMetricShort(b);
+                var lbl = next ? formatMetricShort(b) + " - " + formatMetricShort(next) : ">= " + formatMetricShort(b);
                 return h(
                   "span",
-                  { key: idx, style: { display: "inline-flex", alignItems: "center", gap: "0.3rem" } },
+                  { key: idx, style: { display: "inline-flex", alignItems: "center", gap: "0.25rem" } },
                   h("span", { className: "phd-ramp-swatch", style: { background: getRampColor(b, bins) } }),
                   lbl
                 );
               })
-            ),
-            h(
-              "span",
-              { style: { color: "var(--muted-foreground)", fontSize: "0.78rem" } },
-              "Catatan satuan: Peringkat lintas komoditas memakai NTE (Rupiah) agar tidak menjumlahkan Kg, Liter, dan Tiket."
             )
           ),
           /* Mobile Inline Selected Province Panel */
           !isDesktop && selectedProv ? h("div", { className: "phd-map-panel-mobile" }, renderSelectedPanel()) : null
         ),
 
-        /* 2. ETALASE PRODUK KURASI (Integrasi langsung dengan ProductCard & Ajukan Kerja Sama) */
+        /* 2. HORIZONTAL KPI STRIP (Reference Layout Middle Strip) */
         h(
           "section",
-          { className: "phd-section" },
-          h(
-            "div",
-            { className: "phd-section-head" },
-            h(
+          { className: "phd-kpi-strip", "aria-label": "Ringkasan KPI Nasional" },
+          [
+            {
+              icon: "nte",
+              val: formatRpShort(kpi.total_nilai_ekonomi),
+              lbl: "Nilai Ekonomi",
+              pts: [[2, 16], [16, 13], [30, 15], [44, 9], [58, 11], [70, 5]],
+              color: "#035925"
+            },
+            {
+              icon: "kups",
+              val: formatNum(kpi.total_kups),
+              lbl: "Unit KUPS",
+              pts: [[2, 17], [16, 15], [30, 12], [44, 13], [58, 8], [70, 6]],
+              color: "#035925"
+            },
+            {
+              icon: "kps",
+              val: formatNum(kpi.total_kps),
+              lbl: "Lembaga SK",
+              pts: [[2, 14], [16, 12], [30, 14], [44, 10], [58, 9], [70, 7]],
+              color: "#2d8a4e"
+            },
+            {
+              icon: "tier",
+              val: formatNum(totalGoldPlat),
+              lbl: "Gold & Platinum",
+              pts: [[2, 18], [16, 16], [30, 13], [44, 10], [58, 7], [70, 4]],
+              color: "#b8860b"
+            },
+            {
+              icon: "prod",
+              val: formatNum(PHD.catalog ? PHD.catalog.count : 295),
+              lbl: "Produk Etalase",
+              pts: [[2, 15], [16, 14], [30, 11], [44, 12], [58, 7], [70, 6]],
+              color: "#035925"
+            }
+          ].map(function (item) {
+            return h(
               "div",
-              null,
-              h("span", { className: "phd-claim-tag" }, "SUDAH DIKETAHUI · Kurasi Wajib Sebelum Tayang"),
+              { key: item.lbl, className: "phd-kpi-cell" },
               h(
-                "h2",
-                { className: "phd-section-title", style: { marginTop: "0.35rem" } },
-                selectedProv
-                  ? "Etalase Produk Kurasi di " + selectedProv.name
-                  : "Produk Unggulan KUPS Gold & Platinum Siap Kerja Sama"
+                "div",
+                { className: "phd-kpi-top" },
+                renderKpiIcon(h, item.icon),
+                renderSparkline(h, item.pts, item.color)
               ),
               h(
-                "p",
-                { className: "phd-section-sub" },
-                selectedProv
-                  ? "Produk yang telah lolos kurasi foto & profil oleh Balai PS / Pendamping di provinsi ini. Klik kartu untuk detail atau Ajukan Kerja Sama."
-                  : "Contoh produk terkurasi dari KUPS kelas Gold dan Platinum di Pesona Hub Digi. Klik kartu produk untuk membuka detail dan alur Ajukan Kerja Sama."
-              )
-            ),
-            h(
-              "div",
-              { style: { display: "flex", gap: "0.5rem" } },
-              selectedProv
-                ? h(
-                    "button",
-                    { type: "button", className: "phd-btn", onClick: function () { setSelectedSlug(null); } },
-                    "Tampilkan Nasional"
-                  )
-                : null,
-              h(
-                "button",
-                {
-                  type: "button",
-                  className: "phd-btn phd-btn-primary",
-                  onClick: function () {
-                    PHD.go(selectedProv ? "#/katalog?prov=" + encodeURIComponent(selectedProv.id) : "#/katalog");
-                  }
-                },
-                "Buka Katalog Lengkap (295 Produk)"
-              )
-            )
-          ),
-          showcasedProducts.length > 0
-            ? h(
                 "div",
-                { className: "phd-product-grid" },
-                showcasedProducts.map(function (prod) {
-                  return h(PHD.ProductCard, { key: prod.id, p: prod, context: "katalog" });
-                })
+                { className: "phd-kpi-bottom" },
+                h("div", { className: "phd-kpi-val" }, item.val),
+                h("div", { className: "phd-kpi-lbl" }, item.lbl)
               )
-            : h(
-                "div",
-                { className: "phd-card", style: { textAlign: "center", padding: "2rem" } },
-                h("p", { style: { margin: 0, fontWeight: 500 } }, "Belum ada produk etalase terkurasi di provinsi ini pada sampel katalog saat ini."),
-                h(
-                  "p",
-                  { style: { margin: "0.4rem 0 1rem", fontSize: "0.86rem", color: "var(--muted-foreground)" } },
-                  "Data populasi KUPS dari GoKUPS tetap tersedia lengkap dan siap dikurasi oleh Admin Balai / Pendamping di CMS."
-                ),
-                selectedData && selectedData.db_provinsi
-                  ? h(
-                      "button",
-                      {
-                        type: "button",
-                        className: "phd-btn phd-btn-primary",
-                        onClick: function () { PHD.go("#/direktori?prov=" + encodeURIComponent(selectedData.db_provinsi)); }
-                      },
-                      "Telusuri " + formatNum(selectedData.total_kups) + " KUPS GoKUPS di " + selectedProv.name
-                    )
-                  : null
-              )
+            );
+          })
         ),
 
-        /* 3. TABEL PERINGKAT NASIONAL 38 PROVINSI */
+        /* 3. BOTTOM SPLIT: DATA PROVINSI (LEFT) + RINGKASAN SEBARAN (RIGHT) */
         h(
           "section",
-          { className: "phd-section" },
+          { className: "phd-split-grid" },
+          /* LEFT: Clean Table */
           h(
             "div",
-            { className: "phd-section-head" },
+            { className: "phd-surface-card" },
             h(
               "div",
-              null,
-              h("h2", { className: "phd-section-title" }, "Peringkat & Sebaran Data 38 Provinsi"),
+              { className: "phd-panel-head" },
+              h("h2", { className: "phd-panel-title" }, "Data ", h("strong", null, "Provinsi")),
               h(
-                "p",
-                { className: "phd-section-sub" },
-                "Klik baris provinsi untuk menyorot peta, atau buka Direktori SK untuk melihat daftar lembaga KPS dan luasan lahan (hektare)."
+                "div",
+                { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.45rem" } },
+                h("input", {
+                  type: "search",
+                  className: "phd-input",
+                  style: { width: "175px" },
+                  placeholder: "Cari provinsi...",
+                  value: rankSearch,
+                  onChange: function (e) { setRankSearch(e.target.value); }
+                }),
+                h(
+                  "select",
+                  {
+                    className: "phd-select",
+                    "aria-label": "Urutkan provinsi",
+                    value: rankSort,
+                    onChange: function (e) { setRankSort(e.target.value); }
+                  },
+                  h("option", { value: "nte" }, "Nilai Ekonomi"),
+                  h("option", { value: "kups" }, "Unit KUPS"),
+                  h("option", { value: "gold_plat" }, "Gold & Platinum"),
+                  h("option", { value: "etalase" }, "Etalase")
+                )
               )
             ),
-            h(
-              "div",
-              { style: { display: "flex", flexWrap: "wrap", gap: "0.5rem" } },
-              h("input", {
-                type: "search",
-                className: "phd-input",
-                placeholder: "Cari provinsi atau komoditas...",
-                value: rankSearch,
-                onChange: function (e) { setRankSearch(e.target.value); }
-              }),
-              h(
-                "select",
-                {
-                  className: "phd-select",
-                  "aria-label": "Urutkan tabel provinsi",
-                  value: rankSort,
-                  onChange: function (e) { setRankSort(e.target.value); }
-                },
-                h("option", { value: "nte" }, "Urut: Nilai Ekonomi (NTE)"),
-                h("option", { value: "kups" }, "Urut: Total Populasi KUPS"),
-                h("option", { value: "gold_plat" }, "Urut: KUPS Gold & Platinum"),
-                h("option", { value: "etalase" }, "Urut: Produk Etalase Kurasi")
-              )
-            )
-          ),
-          h(
-            "div",
-            { className: "phd-surface-card", style: { boxShadow: "none" } },
             h(
               "div",
               { className: "phd-table-wrap" },
@@ -1425,20 +1329,17 @@
                   h(
                     "tr",
                     null,
-                    h("th", null, "#"),
                     h("th", null, "Provinsi"),
-                    h("th", { className: "phd-num" }, metric === "komoditas" ? "NTE " + titleCaseWords(activeKomoditas) : "Nilai Ekonomi (NTE)"),
-                    h("th", { className: "phd-num" }, "Total KUPS"),
-                    h("th", null, "Komposisi Kelas (Plat / Gold / Perak / Biru)"),
+                    h("th", { className: "phd-num" }, metric === "komoditas" ? titleCaseWords(activeKomoditas) : "Nilai Ekonomi"),
+                    h("th", { className: "phd-num" }, "KUPS"),
                     h("th", null, "Komoditas Utama"),
-                    h("th", { className: "phd-num" }, "Etalase Kurasi"),
-                    h("th", null, "Aksi")
+                    h("th", { className: "phd-num" }, "Aksi")
                   )
                 ),
                 h(
                   "tbody",
                   null,
-                  rankingRows.map(function (row, idx) {
+                  visibleRankingRows.map(function (row) {
                     var active = selectedSlug === row.slug;
                     return h(
                       "tr",
@@ -1453,44 +1354,230 @@
                           }
                         }
                       },
-                      h("td", { style: { color: "var(--muted-foreground)", fontWeight: 600 } }, idx + 1),
-                      h("td", { style: { fontWeight: 600 } }, row.name),
+                      h(
+                        "td",
+                        { style: { fontWeight: 500 } },
+                        row.name,
+                        h("div", { style: { marginTop: "0.28rem", maxWidth: "130px" } }, renderTierBar(h, row))
+                      ),
                       h("td", { className: "phd-num", style: { fontWeight: 600, color: "var(--color-primary)" } }, formatRpShort(row.nte)),
                       h("td", { className: "phd-num" }, formatNum(row.totalKups)),
+                      h("td", { style: { color: "var(--muted-foreground)" } }, row.topComm),
                       h(
                         "td",
-                        { style: { minWidth: "210px" } },
-                        renderTierBar(h, row),
-                        h(
-                          "div",
-                          { style: { marginTop: "0.28rem", fontSize: "0.73rem", color: "var(--muted-foreground)" } },
-                          row.platinum + " Plat · " + row.emas + " Gold · " + row.perak + " Perak · " + row.biru + " Biru"
-                        )
-                      ),
-                      h("td", null, row.topComm),
-                      h("td", { className: "phd-num" }, formatNum(row.curatedCount) + " produk"),
-                      h(
-                        "td",
-                        { onClick: function (e) { e.stopPropagation(); } },
+                        { className: "phd-num", onClick: function (e) { e.stopPropagation(); } },
                         row.dbProv
                           ? h(
                               "button",
                               {
                                 type: "button",
                                 className: "phd-btn",
-                                style: { padding: "0.26rem 0.65rem", fontSize: "0.76rem" },
+                                style: { padding: "0.24rem 0.7rem", fontSize: "0.75rem" },
                                 onClick: function () { PHD.go("#/direktori?prov=" + encodeURIComponent(row.dbProv)); }
                               },
-                              "Direktori SK"
+                              "Buka"
                             )
-                          : h("span", { style: { color: "var(--muted-foreground)", fontSize: "0.76rem" } }, "-")
+                          : h("span", { style: { color: "var(--muted-foreground)", fontSize: "0.75rem" } }, "-")
                       )
                     );
                   })
                 )
               )
+            ),
+            !rankSearch.trim() && rankingRows.length > 8
+              ? h(
+                  "div",
+                  { style: { padding: "0.7rem 1.25rem", borderTop: "1px solid color-mix(in oklab, var(--border) 65%, transparent)", textAlign: "center" } },
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "phd-btn",
+                      onClick: function () { setShowAllProv(!showAllProv); }
+                    },
+                    showAllProv ? "Tampilkan Ringkas" : ("Lihat Semua " + rankingRows.length + " Provinsi")
+                  )
+                )
+              : null
+          ),
+
+          /* RIGHT: Ringkasan Sebaran Card (Reference: Exception Stats) */
+          h(
+            "aside",
+            { className: "phd-surface-card" },
+            h(
+              "div",
+              { className: "phd-panel-head" },
+              h("h2", { className: "phd-panel-title" }, "Ringkasan ", h("strong", null, "Sebaran"))
+            ),
+            h(
+              "div",
+              { className: "phd-stats-body" },
+              h(
+                "div",
+                { className: "phd-pill-row" },
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "phd-pill" + (statsTab === "kelas" ? " is-active" : ""),
+                    onClick: function () { setStatsTab("kelas"); }
+                  },
+                  "Kelas KUPS"
+                ),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "phd-pill" + (statsTab === "kategori" ? " is-active" : ""),
+                    onClick: function () { setStatsTab("kategori"); }
+                  },
+                  "Sektor"
+                )
+              ),
+              statsTab === "kelas"
+                ? h(
+                    React.Fragment,
+                    null,
+                    h(
+                      "div",
+                      { className: "phd-stat-numbers" },
+                      [
+                        { k: "PLATINUM", lbl: "Platinum", val: tierCounts.PLATINUM, color: "var(--color-kelas-platinum)" },
+                        { k: "EMAS", lbl: "Gold", val: tierCounts.EMAS, color: "var(--color-kelas-gold)" },
+                        { k: "PERAK", lbl: "Silver", val: tierCounts.PERAK, color: "var(--color-kelas-silver)" },
+                        { k: "BIRU", lbl: "Blue", val: tierCounts.BIRU, color: "var(--color-kelas-blue)" }
+                      ].map(function (st) {
+                        return h(
+                          "div",
+                          { key: st.k, className: "phd-stat-item" },
+                          h("span", { className: "phd-tier-dot", style: { background: st.color, width: "0.52rem", height: "0.52rem" } }),
+                          h("span", { className: "phd-stat-big" }, formatNum(st.val)),
+                          h("span", { className: "phd-stat-lbl" }, st.lbl)
+                        );
+                      })
+                    ),
+                    renderTierBar(h, {
+                      platinum: tierCounts.PLATINUM,
+                      emas: tierCounts.EMAS,
+                      perak: tierCounts.PERAK,
+                      biru: tierCounts.BIRU
+                    }),
+                    h(
+                      "div",
+                      { style: { display: "flex", gap: "0.5rem", paddingTop: "0.25rem" } },
+                      h(
+                        "button",
+                        { type: "button", className: "phd-btn phd-btn-primary", style: { flex: 1 }, onClick: function () { PHD.go("#/progres"); } },
+                        "Progres Kelas"
+                      ),
+                      h(
+                        "button",
+                        { type: "button", className: "phd-btn", style: { flex: 1 }, onClick: function () { PHD.go("#/direktori"); } },
+                        "Direktori"
+                      )
+                    )
+                  )
+                : h(
+                    React.Fragment,
+                    null,
+                    h(
+                      "div",
+                      { style: { display: "flex", flexDirection: "column", gap: "0.75rem" } },
+                      categoriesSummary.slice(0, 4).map(function (cat, idx) {
+                        var pct = Math.max(2, Math.round((Number(cat.total_nilai || 0) / catTotalNte) * 100));
+                        return h(
+                          "div",
+                          { key: cat.kategori_komoditas || idx },
+                          h(
+                            "div",
+                            { style: { display: "flex", justifyContent: "space-between", fontSize: "0.82rem", marginBottom: "0.28rem" } },
+                            h("span", { style: { fontWeight: 500 } }, categoryShortLabel(cat.kategori_komoditas)),
+                            h("span", { style: { fontWeight: 600, fontVariantNumeric: "tabular-nums" } }, formatRpShort(cat.total_nilai))
+                          ),
+                          h(
+                            "div",
+                            { className: "phd-tier-bar" },
+                            h("span", { style: { width: pct + "%", background: catColors[idx % catColors.length] } })
+                          )
+                        );
+                      })
+                    ),
+                    h(
+                      "div",
+                      { style: { display: "flex", gap: "0.5rem", paddingTop: "0.25rem" } },
+                      h(
+                        "button",
+                        { type: "button", className: "phd-btn phd-btn-primary", style: { flex: 1 }, onClick: function () { PHD.go("#/katalog"); } },
+                        "Buka Katalog"
+                      )
+                    )
+                  )
             )
           )
+        ),
+
+        /* 4. PRODUK ETALASE (CLEAN COMPACT) */
+        h(
+          "section",
+          { className: "phd-section" },
+          h(
+            "div",
+            { className: "phd-section-head" },
+            h(
+              "h2",
+              { className: "phd-section-title" },
+              selectedProv
+                ? h(React.Fragment, null, "Produk ", h("strong", null, selectedProv.name))
+                : h(React.Fragment, null, "Produk ", h("strong", null, "Etalase"))
+            ),
+            h(
+              "div",
+              { style: { display: "flex", gap: "0.45rem" } },
+              selectedProv
+                ? h(
+                    "button",
+                    { type: "button", className: "phd-btn", onClick: function () { setSelectedSlug(null); } },
+                    "Semua Provinsi"
+                  )
+                : null,
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "phd-btn phd-btn-primary",
+                  onClick: function () {
+                    PHD.go(selectedProv ? "#/katalog?prov=" + encodeURIComponent(selectedProv.id) : "#/katalog");
+                  }
+                },
+                "Lihat Katalog"
+              )
+            )
+          ),
+          showcasedProducts.length > 0
+            ? h(
+                "div",
+                { className: "phd-product-grid" },
+                showcasedProducts.map(function (prod) {
+                  return h(PHD.ProductCard, { key: prod.id, p: prod, context: "katalog" });
+                })
+              )
+            : h(
+                "div",
+                { className: "phd-card", style: { textAlign: "center", padding: "1.5rem" } },
+                h("p", { style: { margin: "0 0 0.75rem", color: "var(--muted-foreground)", fontSize: "0.86rem" } }, "Belum ada produk etalase di provinsi ini."),
+                selectedData && selectedData.db_provinsi
+                  ? h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "phd-btn phd-btn-primary",
+                        onClick: function () { PHD.go("#/direktori?prov=" + encodeURIComponent(selectedData.db_provinsi)); }
+                      },
+                      "Lihat " + formatNum(selectedData.total_kups) + " KUPS"
+                    )
+                  : null
+              )
         )
       )
     );
@@ -1646,85 +1733,59 @@
       : API_BASE + "/api/export/lembaga.csv";
 
     return h(
-      React.Fragment,
-      null,
-      /* Canopy Hero */
-      h(
-        "div",
-        { className: "phd-hero" },
-        h(
-          "section",
-          { className: "phd-hero-inner" },
-          h(
-            "div",
-            { className: "phd-hero-top" },
-            h(
-              "span",
-              { className: "phd-hero-badge" },
-              h("span", { className: "phd-dot-signal", "aria-hidden": "true" }),
-              "Direktori KUPS & Traceability SK · Sinkronisasi GoKUPS"
-            ),
-            h(
-              "span",
-              { className: "phd-live-pill" },
-              "SUDAH DIKETAHUI · ",
-              isLive ? "Query Live Database GoKUPS Ditjen PS" : "Mode Snapshot Offline"
-            )
-          ),
-          h(
-            "div",
-            { className: "phd-hero-grid" },
-            h(
-              "div",
-              { className: "phd-hero-copy" },
-              h("h1", { className: "phd-hero-title" }, "Direktori Lembaga Pemegang SK & Unit Usaha KUPS."),
-              h(
-                "p",
-                { className: "phd-hero-desc" },
-                "Seluruh profil kelompok usaha, Nomor SK Perhutanan Sosial, skema kelola, Balai PS pembina, dan luas areal (hektare) untuk mendukung informasi traceability di Pesona Hub Digi tanpa input KUPS manual."
-              ),
-              h(
-                "div",
-                { className: "phd-mode-bar", role: "tablist" },
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    role: "tab",
-                    "aria-selected": tab === "lembaga",
-                    className: "phd-mode-btn" + (tab === "lembaga" ? " is-active" : ""),
-                    onClick: function () { setTab("lembaga"); setPage(1); }
-                  },
-                  "Lembaga Pemegang SK / KPS (" + formatNum(kpi.total_kps) + ")"
-                ),
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    role: "tab",
-                    "aria-selected": tab === "unit",
-                    className: "phd-mode-btn" + (tab === "unit" ? " is-active" : ""),
-                    onClick: function () { setTab("unit"); setPage(1); }
-                  },
-                  "Leaderboard Unit KUPS Aktif Transaksi (4.036)"
-                )
-              )
-            ),
-            h(
-              "dl",
-              { className: "phd-hero-kpis" },
-              h("div", null, h("dt", { className: "phd-hero-kpi-val" }, formatNum(kpi.total_kps)), h("dd", { className: "phd-hero-kpi-lbl" }, "Lembaga KPS Ber-SK")),
-              h("div", null, h("dt", { className: "phd-hero-kpi-val" }, formatNum(kpi.total_kups)), h("dd", { className: "phd-hero-kpi-lbl" }, "Total Unit KUPS")),
-              h("div", null, h("dt", { className: "phd-hero-kpi-val" }, "4.036"), h("dd", { className: "phd-hero-kpi-lbl" }, "KUPS Aktif Transaksi")),
-              h("div", null, h("dt", { className: "phd-hero-kpi-val" }, formatRpShort(kpi.total_nilai_ekonomi)), h("dd", { className: "phd-hero-kpi-lbl" }, "Total Nilai Ekonomi"))
-            )
-          )
-        )
-      ),
-      /* Main Elevated Card */
+      "div",
+      { className: "phd-shell" },
       h(
         "main",
-        { className: "phd-main" },
+        { className: "phd-container" },
+        h(
+          "div",
+          { className: "phd-page-top" },
+          h("h1", { className: "phd-page-title" }, h("strong", null, "Direktori"), " KUPS"),
+          h(
+            "div",
+            { className: "phd-seg-group", role: "tablist" },
+            h(
+              "button",
+              {
+                type: "button",
+                role: "tab",
+                "aria-selected": tab === "lembaga",
+                className: "phd-seg-btn" + (tab === "lembaga" ? " is-active" : ""),
+                onClick: function () { setTab("lembaga"); setPage(1); }
+              },
+              "Lembaga SK (" + formatNum(kpi.total_kps) + ")"
+            ),
+            h(
+              "button",
+              {
+                type: "button",
+                role: "tab",
+                "aria-selected": tab === "unit",
+                className: "phd-seg-btn" + (tab === "unit" ? " is-active" : ""),
+                onClick: function () { setTab("unit"); setPage(1); }
+              },
+              "Unit KUPS Aktif (4.036)"
+            )
+          )
+        ),
+        h(
+          "section",
+          { className: "phd-kpi-strip is-4", style: { marginTop: 0, marginBottom: "1rem" } },
+          [
+            { icon: "kps", val: formatNum(kpi.total_kps), lbl: "Lembaga SK", pts: [[2, 15], [22, 12], [44, 10], [70, 6]], color: "#035925" },
+            { icon: "kups", val: formatNum(kpi.total_kups), lbl: "Unit KUPS", pts: [[2, 16], [22, 14], [44, 9], [70, 5]], color: "#035925" },
+            { icon: "tier", val: "4.036", lbl: "Aktif Transaksi", pts: [[2, 17], [22, 13], [44, 11], [70, 6]], color: "#2d8a4e" },
+            { icon: "nte", val: formatRpShort(kpi.total_nilai_ekonomi), lbl: "Nilai Ekonomi", pts: [[2, 16], [22, 14], [44, 8], [70, 4]], color: "#035925" }
+          ].map(function (item) {
+            return h(
+              "div",
+              { key: item.lbl, className: "phd-kpi-cell" },
+              h("div", { className: "phd-kpi-top" }, renderKpiIcon(h, item.icon), renderSparkline(h, item.pts, item.color)),
+              h("div", { className: "phd-kpi-bottom" }, h("div", { className: "phd-kpi-val" }, item.val), h("div", { className: "phd-kpi-lbl" }, item.lbl))
+            );
+          })
+        ),
         h(
           "section",
           { className: "phd-surface-card" },
@@ -1810,7 +1871,7 @@
               h(
                 "a",
                 { href: csvHref, target: "_blank", rel: "noreferrer", className: "phd-btn" },
-                "Unduh CSV Resmi"
+                "Unduh CSV"
               )
             )
           ),
@@ -1820,13 +1881,12 @@
             { className: "phd-toolbar-sub" },
             h(
               "div",
-              { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.6rem", fontSize: "0.84rem" } },
+              { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.6rem", fontSize: "0.82rem", color: "var(--muted-foreground)" } },
               h(
                 "span",
                 null,
-                loading ? "Memuat data GoKUPS..." : ("Menampilkan " + formatNum(rows.length) + " dari total " + formatNum(meta.total) + (tab === "lembaga" ? " Lembaga Pemegang SK" : " Unit KUPS Aktif"))
-              ),
-              h("span", { className: "phd-claim-tag is-rec" }, "REKOMENDASI · Traceability SK & Luas Areal (Ha)")
+                loading ? "Memuat..." : (formatNum(rows.length) + " dari " + formatNum(meta.total) + (tab === "lembaga" ? " lembaga" : " unit KUPS"))
+              )
             ),
             h(
               "div",
@@ -2390,94 +2450,62 @@
     ];
 
     return h(
-      React.Fragment,
-      null,
-      /* Canopy Hero */
-      h(
-        "div",
-        { className: "phd-hero" },
-        h(
-          "section",
-          { className: "phd-hero-inner" },
-          h(
-            "div",
-            { className: "phd-hero-top" },
-            h(
-              "span",
-              { className: "phd-hero-badge" },
-              h("span", { className: "phd-dot-signal", "aria-hidden": "true" }),
-              "Progres Kelas KUPS · SK Dirjen PS No. 32/2022"
-            ),
-            h("span", { className: "phd-live-pill" }, "SUDAH DIKETAHUI · Prioritas Awal Etalase: KUPS Gold & Platinum")
-          ),
-          h(
-            "div",
-            { className: "phd-hero-grid" },
-            h(
-              "div",
-              { className: "phd-hero-copy" },
-              h("h1", { className: "phd-hero-title" }, "Monitoring Klasifikasi, 15 Kriteria, & Radar Naik Kelas."),
-              h(
-                "p",
-                { className: "phd-hero-desc" },
-                "Memetakan 1.719 KUPS Perak yang sudah siap naik ke Gold (Emas) untuk memperluas pasokan etalase Pesona Hub Digi, lengkap dengan checklist 5 indikator bukti dan rincian transaksi per satuan komoditas."
-              ),
-              h(
-                "div",
-                { className: "phd-mode-bar", role: "tablist" },
-                [
-                  { id: "radar", label: "Radar KUPS Siap Naik Kelas" },
-                  { id: "kriteria", label: "15 Kriteria & Analisis Bottleneck" },
-                  { id: "provinsi", label: "Rekapitulasi Kelas 38 Provinsi" }
-                ].map(function (t) {
-                  return h(
-                    "button",
-                    {
-                      key: t.id,
-                      type: "button",
-                      role: "tab",
-                      "aria-selected": subTab === t.id,
-                      className: "phd-mode-btn" + (subTab === t.id ? " is-active" : ""),
-                      onClick: function () { setSubTab(t.id); }
-                    },
-                    t.label
-                  );
-                })
-              )
-            ),
-            h(
-              "dl",
-              { className: "phd-hero-kpis" },
-              h("div", null, h("dt", { className: "phd-hero-kpi-val" }, formatNum(summary.platinum)), h("dd", { className: "phd-hero-kpi-lbl" }, "Platinum (0,9%)")),
-              h("div", null, h("dt", { className: "phd-hero-kpi-val" }, formatNum(summary.emas)), h("dd", { className: "phd-hero-kpi-lbl" }, "Gold / Emas (9,8%)")),
-              h("div", null, h("dt", { className: "phd-hero-kpi-val" }, formatNum(summary.perak)), h("dd", { className: "phd-hero-kpi-lbl" }, "Silver / Perak (38,5%)")),
-              h("div", null, h("dt", { className: "phd-hero-kpi-val" }, formatNum(summary.biru)), h("dd", { className: "phd-hero-kpi-lbl" }, "Blue / Biru (50,9%)"))
-            )
-          )
-        )
-      ),
-
+      "div",
+      { className: "phd-shell" },
       h(
         "main",
-        { className: "phd-main" },
-        /* 4 Tier Overview Cards */
+        { className: "phd-container" },
+        h(
+          "div",
+          { className: "phd-page-top" },
+          h("h1", { className: "phd-page-title" }, h("strong", null, "Progres"), " Kelas KUPS"),
+          h(
+            "div",
+            { className: "phd-seg-group", role: "tablist" },
+            [
+              { id: "radar", label: "Radar Naik Kelas" },
+              { id: "kriteria", label: "15 Kriteria" },
+              { id: "provinsi", label: "Per Provinsi" }
+            ].map(function (t) {
+              return h(
+                "button",
+                {
+                  key: t.id,
+                  type: "button",
+                  role: "tab",
+                  "aria-selected": subTab === t.id,
+                  className: "phd-seg-btn" + (subTab === t.id ? " is-active" : ""),
+                  onClick: function () { setSubTab(t.id); }
+                },
+                t.label
+              );
+            })
+          )
+        ),
         h(
           "section",
-          { className: "phd-grid-4", style: { marginBottom: "1.5rem" } },
-          tierCards.map(function (tc) {
-            var isEtalaseFocus = tc.key === "PLATINUM" || tc.key === "EMAS";
+          { className: "phd-kpi-strip is-4", style: { marginTop: 0, marginBottom: "1rem" } },
+          [
+            { key: "PLATINUM", lbl: "Platinum (0,9%)", val: formatNum(summary.platinum), color: "var(--color-kelas-platinum)", pts: [[2, 16], [24, 14], [48, 10], [70, 6]] },
+            { key: "EMAS", lbl: "Gold (9,8%)", val: formatNum(summary.emas), color: "var(--color-kelas-gold)", pts: [[2, 17], [24, 13], [48, 9], [70, 5]] },
+            { key: "PERAK", lbl: "Silver (38,5%)", val: formatNum(summary.perak), color: "var(--color-kelas-silver)", pts: [[2, 15], [24, 12], [48, 11], [70, 7]] },
+            { key: "BIRU", lbl: "Blue (50,9%)", val: formatNum(summary.biru), color: "var(--color-kelas-blue)", pts: [[2, 12], [24, 13], [48, 14], [70, 15]] }
+          ].map(function (tc) {
             return h(
               "div",
-              { key: tc.key, className: "phd-surface-card", style: { padding: "1.15rem 1.25rem" } },
+              { key: tc.key, className: "phd-kpi-cell" },
               h(
                 "div",
-                { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
+                { className: "phd-kpi-top" },
                 renderTierBadge(h, tc.key),
-                h("span", { style: { fontSize: "0.78rem", fontWeight: 600, color: "var(--muted-foreground)" } }, tc.pct + " nasional")
+                renderSparkline(h, tc.pts, tc.color)
               ),
-              h("div", { style: { marginTop: "0.65rem", fontSize: "1.85rem", fontWeight: 700, fontVariantNumeric: "tabular-nums" } }, formatNum(tc.count) + " KUPS"),
-              h("div", { style: { marginTop: "0.2rem", fontSize: "0.78rem", fontWeight: 600, color: isEtalaseFocus ? "var(--color-primary)" : "var(--foreground)" } }, tc.syarat),
-              h("p", { style: { margin: "0.4rem 0 0", fontSize: "0.78rem", color: "var(--muted-foreground)", lineHeight: 1.45 } }, tc.note)
+              h(
+                "div",
+                { className: "phd-kpi-bottom" },
+                h("div", { className: "phd-kpi-val" }, tc.val),
+                h("div", { className: "phd-kpi-lbl" }, tc.lbl)
+              )
             );
           })
         ),
@@ -2490,31 +2518,25 @@
               /* 3 Clickable Pipeline Cards */
               h(
                 "section",
-                { className: "phd-grid-3", style: { marginBottom: "1.5rem" } },
+                { className: "phd-grid-3", style: { marginBottom: "1rem" } },
                 [
                   {
                     target: "PERAK",
                     from: "BIRU",
-                    title: "Pipeline Blue (Biru) ke Silver (Perak)",
                     headline: formatNum(pStats.biru_to_perak.sangat_siap) + " Sangat Siap",
-                    sub: formatNum(pStats.biru_to_perak.potensial) + " potensial dari " + formatNum(pStats.biru_to_perak.total) + " KUPS Biru",
-                    desc: "Telah memenuhi SK, potensi, RKPS, produk, dan mulai mencatat nilai transaksi ekonomi."
+                    sub: formatNum(pStats.biru_to_perak.potensial) + " potensial · " + formatNum(pStats.biru_to_perak.total) + " Blue"
                   },
                   {
                     target: "EMAS",
                     from: "PERAK",
-                    title: "Pipeline Silver (Perak) ke Gold (Emas)",
-                    headline: formatNum(pStats.perak_to_emas.sangat_siap) + " Sangat Siap Masuk Gold",
-                    sub: formatNum(pStats.perak_to_emas.potensial) + " potensial dari " + formatNum(pStats.perak_to_emas.total) + " KUPS Perak",
-                    desc: "Kandidat prioritas untuk dikurasi Balai PS / Pendamping agar layak tayang di etalase Pesona Hub Digi."
+                    headline: formatNum(pStats.perak_to_emas.sangat_siap) + " Sangat Siap",
+                    sub: formatNum(pStats.perak_to_emas.potensial) + " potensial · " + formatNum(pStats.perak_to_emas.total) + " Silver"
                   },
                   {
                     target: "PLATINUM",
                     from: "EMAS",
-                    title: "Pipeline Gold (Emas) ke Audit Platinum",
-                    headline: formatNum(pStats.emas_to_platinum.kandidat_audit) + " Kandidat Layak Audit",
-                    sub: "Dari " + formatNum(pStats.emas_to_platinum.total) + " KUPS kelas Gold saat ini",
-                    desc: "Memiliki rekam transaksi ekonomi tinggi & pasar lintas provinsi/ekspor, siap verifikasi faktual Dirjen PS."
+                    headline: formatNum(pStats.emas_to_platinum.kandidat_audit) + " Kandidat Audit",
+                    sub: "Dari " + formatNum(pStats.emas_to_platinum.total) + " Gold"
                   }
                 ].map(function (pl) {
                   var active = targetTier === pl.target;
@@ -2532,14 +2554,12 @@
                         "div",
                         { style: { display: "flex", alignItems: "center", gap: "0.35rem" } },
                         renderTierBadge(h, pl.from),
-                        h("span", { style: { fontSize: "0.8rem", color: "var(--muted-foreground)" } }, "ke"),
+                        h("span", { style: { fontSize: "0.78rem", color: "var(--muted-foreground)" } }, "ke"),
                         renderTierBadge(h, pl.target)
-                      ),
-                      active ? h("span", { className: "phd-claim-tag" }, "Aktif") : null
+                      )
                     ),
-                    h("div", { style: { marginTop: "0.75rem", fontSize: "1.35rem", fontWeight: 700, color: "var(--color-primary)" } }, pl.headline),
-                    h("div", { style: { marginTop: "0.15rem", fontSize: "0.8rem", fontWeight: 500 } }, pl.sub),
-                    h("p", { style: { margin: "0.45rem 0 0", fontSize: "0.78rem", color: "var(--muted-foreground)", lineHeight: 1.45 } }, pl.desc)
+                    h("div", { style: { marginTop: "0.65rem", fontSize: "1.3rem", fontWeight: 600, color: "var(--color-primary)" } }, pl.headline),
+                    h("div", { style: { marginTop: "0.18rem", fontSize: "0.78rem", color: "var(--muted-foreground)" } }, pl.sub)
                   );
                 })
               ),
@@ -2782,7 +2802,7 @@
                         null,
                         h("th", null, "No"),
                         h("th", null, "Kelas"),
-                        h("th", null, "Kriteria & Penjelasan (SK Dirjen PS No. 32/2022)"),
+                        h("th", null, "Kriteria"),
                         h("th", null, "Indikator Bukti Verifikasi"),
                         h("th", null, "Metode Verifikasi"),
                         h("th", { className: "phd-num" }, "Gap Pemenuhan")
