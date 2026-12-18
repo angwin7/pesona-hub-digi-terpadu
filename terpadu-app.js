@@ -308,13 +308,16 @@
     var params = props.params || {};
     var isDesktop = rootW >= 1024;
 
-    var modeState = React.useState(params.mode === "etalase" ? "etalase" : "terpadu");
-    var mode = modeState[0];
-    var setMode = modeState[1];
-
-    var metricState = React.useState(params.komoditas ? "komoditas" : (params.metric || "nte"));
+    var initialMetric = params.komoditas
+      ? "komoditas"
+      : (params.metric || (params.mode === "etalase" ? "etalase" : "nte"));
+    var metricState = React.useState(initialMetric);
     var metric = metricState[0];
     var setMetric = metricState[1];
+
+    var kelasState = React.useState("ALL");
+    var kelasFilter = kelasState[0];
+    var setKelasFilter = kelasState[1];
 
     var catState = React.useState("ALL");
     var categoryFilter = catState[0];
@@ -343,20 +346,15 @@
     var setBySlug = bySlugState[1];
 
     var liveStatusState = React.useState("checking");
-    var liveStatus = liveStatusState[0];
     var setLiveStatus = liveStatusState[1];
 
-    var komoditasState = React.useState(params.komoditas || "BIJI KOPI");
+    var komoditasState = React.useState(params.komoditas || "");
     var activeKomoditas = komoditasState[0];
     var setActiveKomoditas = komoditasState[1];
 
     var commDataState = React.useState(SNAP.commBijiKopi);
     var commData = commDataState[0];
     var setCommData = commDataState[1];
-
-    var commLoadingState = React.useState(false);
-    var commLoading = commLoadingState[0];
-    var setCommLoading = commLoadingState[1];
 
     var rankSearchState = React.useState("");
     var rankSearch = rankSearchState[0];
@@ -365,6 +363,10 @@
     var rankSortState = React.useState("nte");
     var rankSort = rankSortState[0];
     var setRankSort = rankSortState[1];
+
+    var tableTabState = React.useState("provinsi");
+    var tableTab = tableTabState[0];
+    var setTableTab = tableTabState[1];
 
     var statsTabState = React.useState("kelas");
     var statsTab = statsTabState[0];
@@ -422,26 +424,21 @@
 
     // Live commodity distribution fetch whenever activeKomoditas changes
     React.useEffect(function () {
-      if (metric !== "komoditas") return;
+      if (!activeKomoditas) return;
       if (activeKomoditas === "BIJI KOPI" && SNAP.commBijiKopi && !API_CACHE.has("/api/commodities/distribution?komoditas=BIJI%20KOPI")) {
         setCommData(SNAP.commBijiKopi);
       }
       var ctrl = new AbortController();
-      setCommLoading(true);
       fetchKupsApi("/api/commodities/distribution?komoditas=" + encodeURIComponent(activeKomoditas), ctrl.signal)
         .then(function (res) {
           if (res && res.data && res.data.provinces) {
             setCommData(res.data);
             setLiveStatus("live");
           }
-          setCommLoading(false);
         })
-        .catch(function (err) {
-          if (err && err.name === "AbortError") return;
-          setCommLoading(false);
-        });
+        .catch(function () {});
       return function () { ctrl.abort(); };
-    }, [metric, activeKomoditas]);
+    }, [activeKomoditas]);
 
     // Auto-focus map view when selectedSlug changes
     React.useEffect(function () {
@@ -450,16 +447,16 @@
         return;
       }
       var bb = PHD.provById[selectedSlug].bbox;
-      var w = Math.max(bb[2] - bb[0], 16);
-      var ht = Math.max(bb[3] - bb[1], 16);
-      var availW = isDesktop ? 680 : 940;
-      var k = Math.max(1.35, Math.min(4.6, Math.min((availW * 0.62) / w, (381.7 * 0.56) / ht)));
+      var w = Math.max(bb[2] - bb[0], 18);
+      var ht = Math.max(bb[3] - bb[1], 18);
+      var availW = isDesktop ? 640 : 940;
+      var k = Math.max(1.35, Math.min(4.2, Math.min((availW * 0.58) / w, (360 * 0.52) / ht)));
       var cx = (bb[0] + bb[2]) / 2;
       var cy = (bb[1] + bb[3]) / 2;
       setView({
         k: k,
         tx: availW / 2 - k * cx,
-        ty: 381.7 / 2 - k * cy
+        ty: 185 - k * cy
       });
     }, [selectedSlug, isDesktop]);
 
@@ -475,21 +472,28 @@
       return map;
     }, [commData]);
 
-    // Compute per-province active metric value (excluding Karbon)
+    // Compute per-province active metric value (unifying GoKUPS + 295 Produk Etalase, excluding Karbon)
     var metricValues = React.useMemo(function () {
       var vals = {};
       PHD.provinces.forEach(function (p) {
         var d = bySlug[p.id] || {};
+        var curated = (PHD.curatedByProv && PHD.curatedByProv[p.id]) || { count: 0 };
         var val = 0;
-        if (metric === "komoditas") {
+        if (activeKomoditas) {
           var cr = commBySlug[p.id];
           val = cr ? Number(cr.total_nilai || 0) : 0;
+        } else if (kelasFilter !== "ALL") {
+          if (kelasFilter === "PLATINUM") val = Number(d.count_platinum || 0);
+          else if (kelasFilter === "EMAS") val = Number(d.count_emas || 0);
+          else if (kelasFilter === "PERAK") val = Number(d.count_perak || 0);
+          else if (kelasFilter === "BIRU") val = Number(d.count_biru || 0);
+        } else if (metric === "etalase") {
+          val = Number(curated.count || 0);
         } else if (metric === "kups") {
           val = Number(d.total_kups || 0);
         } else if (metric === "gold_plat") {
           val = Number(d.count_emas || 0) + Number(d.count_platinum || 0);
         } else {
-          // NTE Rupiah (filter by category if selected)
           if (categoryFilter === "ALL") {
             val = Number(d.total_nilai_ekonomi || 0);
           } else {
@@ -502,13 +506,12 @@
         vals[p.id] = val;
       });
       return vals;
-    }, [bySlug, metric, categoryFilter, commBySlug]);
+    }, [bySlug, metric, kelasFilter, categoryFilter, activeKomoditas, commBySlug]);
 
     var bins = React.useMemo(function () {
       return computeQuantileBins(Object.values(metricValues));
     }, [metricValues]);
 
-    // Top commodities list without carbon
     var topCommodityOptions = React.useMemo(function () {
       var list = (SNAP.commBijiKopi && SNAP.commBijiKopi.top_commodities) || overview.topCommodities || [];
       return list.filter(function (c) { return !isCarbonText(c.komoditas); });
@@ -519,31 +522,38 @@
       return cats.filter(function (c) { return !isCarbonText(c.kategori_komoditas); });
     }, []);
 
-    // Top 12 provinces for clean non-overlapping floating flag pills on desktop
-    var flagItems = React.useMemo(function () {
-      if (rootW < 760) return [];
+    // Top 10 well-spaced glowing circular hotspot pins on the full-screen map
+    var hotspotItems = React.useMemo(function () {
+      if (rootW < 720) return [];
       var candidates = PHD.provinces
         .map(function (p) {
           var d = bySlug[p.id] || {};
           var val = metricValues[p.id] || 0;
           var topComm = ((d.top_commodities || []).filter(function (c) { return !isCarbonText(c.komoditas); })[0]);
+          var curated = (PHD.curatedByProv && PHD.curatedByProv[p.id]) || { count: 0 };
+          var tone = "emerald";
+          if (metric === "etalase") tone = curated.count >= 12 ? "emerald" : "teal";
+          else if (Number(d.count_platinum || 0) >= 8) tone = "emerald";
+          else if (Number(d.count_emas || 0) >= 50) tone = "gold";
+          else tone = "teal";
           return {
             id: p.id,
             name: p.name,
             ax: p.anchor[0],
             ay: p.anchor[1],
             val: val,
-            topLabel: metric === "komoditas" ? titleCaseWords(activeKomoditas) : (topComm ? titleCaseWords(topComm.komoditas) : p.name)
+            tone: tone,
+            topLabel: activeKomoditas ? titleCaseWords(activeKomoditas) : (topComm ? titleCaseWords(topComm.komoditas) : p.name)
           };
         })
         .filter(function (x) { return x.val > 0; })
         .sort(function (a, b) { return b.val - a.val; });
 
       var picked = [];
-      for (var i = 0; i < candidates.length && picked.length < 11; i++) {
+      for (var i = 0; i < candidates.length && picked.length < 10; i++) {
         var cand = candidates[i];
         var tooClose = picked.some(function (ex) {
-          return Math.abs(ex.ax - cand.ax) < 76 && Math.abs(ex.ay - cand.ay) < 34;
+          return Math.abs(ex.ax - cand.ax) < 82 && Math.abs(ex.ay - cand.ay) < 42;
         });
         if (!tooClose) picked.push(cand);
       }
@@ -559,22 +569,29 @@
       return sum || 1791;
     }, [overview]);
 
-    // Curated Etalase products matching selected province (or featured Gold/Platinum products nationally)
-    var showcasedProducts = React.useMemo(function () {
+    var filteredProducts = React.useMemo(function () {
       var all = PHD.products || [];
-      if (selectedSlug) {
-        return all.filter(function (p) { return p.prov === selectedSlug; }).slice(0, 8);
+      var q = rankSearch.trim().toLowerCase();
+      var list = selectedSlug
+        ? all.filter(function (p) { return p.prov === selectedSlug; })
+        : all.slice();
+      if (kelasFilter !== "ALL") {
+        var targetK = kelasFilter === "EMAS" ? "gold" : kelasFilter === "PERAK" ? "silver" : kelasFilter === "BIRU" ? "blue" : "platinum";
+        list = list.filter(function (p) { return String(p.kelas || "").toLowerCase() === targetK; });
       }
-      return all
-        .slice()
-        .sort(function (a, b) {
-          var rank = { platinum: 4, gold: 3, silver: 2, blue: 1 };
-          return (rank[String(b.kelas || "").toLowerCase()] || 0) - (rank[String(a.kelas || "").toLowerCase()] || 0);
-        })
-        .slice(0, 8);
-    }, [selectedSlug]);
+      if (q) {
+        list = list.filter(function (p) {
+          return String(p.name || "").toLowerCase().indexOf(q) !== -1 ||
+            String(p.kupsName || "").toLowerCase().indexOf(q) !== -1 ||
+            String(p.komoditas || "").toLowerCase().indexOf(q) !== -1;
+        });
+      }
+      var rank = { platinum: 4, gold: 3, silver: 2, blue: 1 };
+      return list.sort(function (a, b) {
+        return (rank[String(b.kelas || "").toLowerCase()] || 0) - (rank[String(a.kelas || "").toLowerCase()] || 0);
+      });
+    }, [selectedSlug, kelasFilter, rankSearch]);
 
-    // Sorted 38-province ranking rows
     var rankingRows = React.useMemo(function () {
       var q = rankSearch.trim().toLowerCase();
       return PHD.provinces
@@ -582,9 +599,10 @@
           var d = bySlug[p.id] || {};
           var curated = (PHD.curatedByProv && PHD.curatedByProv[p.id]) || { count: 0, kupsCount: 0 };
           var topC = ((d.top_commodities || []).filter(function (c) { return !isCarbonText(c.komoditas); })[0]);
-          var nte = metric === "komoditas"
+          var nte = activeKomoditas
             ? Number((commBySlug[p.id] && commBySlug[p.id].total_nilai) || 0)
             : Number(d.total_nilai_ekonomi || 0);
+          var domTier = Number(d.count_platinum || 0) >= 8 ? "PLATINUM" : (Number(d.count_emas || 0) >= 30 ? "EMAS" : (Number(d.count_perak || 0) >= 50 ? "PERAK" : "BIRU"));
           return {
             slug: p.id,
             name: p.name,
@@ -596,12 +614,17 @@
             emas: Number(d.count_emas || 0),
             perak: Number(d.count_perak || 0),
             biru: Number(d.count_biru || 0),
+            domTier: domTier,
             komoditasCount: Number(d.total_komoditas || 0),
             topComm: topC ? titleCaseWords(topC.komoditas) : "-",
             curatedCount: Number(curated.count || 0)
           };
         })
         .filter(function (r) {
+          if (kelasFilter === "PLATINUM" && r.platinum <= 0) return false;
+          if (kelasFilter === "EMAS" && r.emas <= 0) return false;
+          if (kelasFilter === "PERAK" && r.perak <= 0) return false;
+          if (kelasFilter === "BIRU" && r.biru <= 0) return false;
           if (!q) return true;
           return r.name.toLowerCase().indexOf(q) !== -1 || r.topComm.toLowerCase().indexOf(q) !== -1;
         })
@@ -611,10 +634,12 @@
           if (rankSort === "etalase") return b.curatedCount - a.curatedCount || b.nte - a.nte;
           return b.nte - a.nte || b.totalKups - a.totalKups;
         });
-    }, [bySlug, rankSearch, rankSort, metric, commBySlug]);
+    }, [bySlug, rankSearch, rankSort, activeKomoditas, commBySlug, kelasFilter]);
 
     function formatMetricShort(val) {
-      if (metric === "kups" || metric === "gold_plat") return formatNum(val) + " KUPS";
+      if (kelasFilter !== "ALL") return formatNum(val) + " KUPS";
+      if (metric === "etalase" && !activeKomoditas) return formatNum(val) + " produk";
+      if ((metric === "kups" || metric === "gold_plat") && !activeKomoditas) return formatNum(val) + " KUPS";
       return formatRpShort(val);
     }
 
@@ -623,11 +648,20 @@
         var nk = Math.max(1, Math.min(6, prev.k * factor));
         if (nk <= 1.02) return { k: 1, tx: 0, ty: 0 };
         var cx = 500;
-        var cy = 190.85;
+        var cy = 185;
         var wx = (cx - prev.tx) / prev.k;
         var wy = (cy - prev.ty) / prev.k;
         return { k: nk, tx: cx - nk * wx, ty: cy - nk * wy };
       });
+    }
+
+    function resetAllFilters() {
+      setMetric("nte");
+      setKelasFilter("ALL");
+      setCategoryFilter("ALL");
+      setActiveKomoditas("");
+      setSelectedSlug(null);
+      setView({ k: 1, tx: 0, ty: 0 });
     }
 
     function resetMap() {
@@ -673,164 +707,132 @@
     var hoveredProv = hoveredSlug && hoveredSlug !== selectedSlug ? PHD.provById[hoveredSlug] : null;
     var hoveredData = hoveredProv ? (bySlug[hoveredSlug] || {}) : null;
 
-    // Render Selected Province Detail Content (shared desktop floating & mobile inline)
+    // Render Selected Province Floating Card (Matching Mockup Card)
     function renderSelectedPanel() {
       if (!selectedProv || !selectedData) return null;
       var tops = (selectedData.top_commodities || []).filter(function (c) { return !isCarbonText(c.komoditas); });
       var dbProv = selectedData.db_provinsi || "";
+      var goldPlatCount = Number(selectedData.count_platinum || 0) + Number(selectedData.count_emas || 0);
       return h(
         "div",
-        { style: { display: "flex", flexDirection: "column", height: "100%" } },
+        { style: { display: "flex", flexDirection: "column", height: "100%", padding: "1rem 1.1rem", gap: "0.75rem", overflowY: "auto" } },
         h(
           "div",
-          { style: { padding: "0.95rem 1.15rem", borderBottom: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.75rem" } },
+          { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" } },
           h(
-            "div",
-            null,
-            h("h3", { style: { margin: 0, fontSize: "1.15rem", fontWeight: 600 } }, selectedProv.name),
-            h(
-              "p",
-              { style: { margin: "0.15rem 0 0", fontSize: "0.8rem", color: "var(--muted-foreground)" } },
-              selectedData.total_kups > 0
-                ? formatNum(selectedData.total_komoditas) + " komoditas · " + formatNum(selectedCurated.count) + " produk etalase"
-                : "Belum ada data KUPS"
-            )
+            "span",
+            {
+              style: {
+                display: "inline-flex",
+                alignItems: "center",
+                padding: "0.18rem 0.6rem",
+                borderRadius: "999px",
+                background: "#e7f3eb",
+                color: "var(--color-primary)",
+                fontSize: "0.7rem",
+                fontWeight: 600
+              }
+            },
+            selectedCurated && selectedCurated.count > 0 ? "Terkurasi Etalase & GoKUPS" : "Data GoKUPS Aktif"
           ),
           h(
             "button",
             {
               type: "button",
-              className: "phd-btn",
-              style: { padding: "0.26rem 0.65rem", fontSize: "0.78rem" },
-              onClick: function () { setSelectedSlug(null); }
+              "aria-label": "Tutup panel provinsi",
+              onClick: function () { setSelectedSlug(null); },
+              style: {
+                border: "1px solid var(--border)",
+                background: "#ffffff",
+                borderRadius: "999px",
+                width: "1.65rem",
+                height: "1.65rem",
+                display: "grid",
+                placeItems: "center",
+                cursor: "pointer",
+                fontSize: "0.82rem",
+                color: "var(--muted-foreground)"
+              }
             },
-            "Tutup"
+            "x"
           )
         ),
         h(
           "div",
-          { style: { padding: "0.95rem 1.15rem", overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: "0.95rem" } },
+          null,
+          h("h3", { style: { margin: 0, fontSize: "1.12rem", fontWeight: 700, color: "var(--foreground)" } }, selectedProv.name),
           h(
             "div",
-            { className: "phd-kv-grid" },
-            h(
-              "div",
-              { className: "phd-kv-box" },
-              h("div", { className: "phd-kv-lbl" }, "Nilai Ekonomi"),
-              h("div", { className: "phd-kv-val", style: { color: "var(--color-primary)" } }, formatRpShort(selectedData.total_nilai_ekonomi))
-            ),
-            h(
-              "div",
-              { className: "phd-kv-box" },
-              h("div", { className: "phd-kv-lbl" }, "Unit KUPS"),
-              h("div", { className: "phd-kv-val" }, formatNum(selectedData.total_kups))
-            )
+            { style: { marginTop: "0.12rem", fontSize: "0.76rem", color: "var(--muted-foreground)" } },
+            formatNum(selectedData.total_kups) + " Unit KUPS · " + formatNum(selectedData.total_komoditas) + " Komoditas"
+          )
+        ),
+        h(
+          "div",
+          null,
+          h(
+            "div",
+            { style: { fontFamily: "var(--font-display)", fontSize: "1.5rem", fontWeight: 700, color: "var(--foreground)", lineHeight: 1.1, fontVariantNumeric: "tabular-nums" } },
+            metric === "etalase"
+              ? formatNum(selectedCurated.count) + " Produk"
+              : formatRpShort(selectedData.total_nilai_ekonomi)
           ),
           h(
             "div",
-            null,
-            h(
-              "div",
-              { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.45rem", fontSize: "0.78rem", fontWeight: 600 } },
-              h("span", null, "Kelas KUPS"),
-              h("span", { style: { color: "var(--color-primary)" } }, formatNum(Number(selectedData.count_platinum || 0) + Number(selectedData.count_emas || 0)) + " Gold & Platinum")
-            ),
-            renderTierBar(h, selectedData),
-            h(
-              "div",
-              { style: { display: "flex", flexWrap: "wrap", gap: "0.35rem", marginTop: "0.55rem" } },
-              renderTierBadge(h, "PLATINUM", selectedData.count_platinum || 0),
-              renderTierBadge(h, "EMAS", selectedData.count_emas || 0),
-              renderTierBadge(h, "PERAK", selectedData.count_perak || 0),
-              renderTierBadge(h, "BIRU", selectedData.count_biru || 0)
-            )
-          ),
-          tops.length > 0
+            { style: { fontSize: "0.72rem", color: "var(--muted-foreground)", marginTop: "0.12rem" } },
+            metric === "etalase" ? "Produk Etalase Terkurasi" : "Nilai Transaksi Ekonomi (NTE)"
+          )
+        ),
+        h(
+          "div",
+          { style: { display: "flex", flexDirection: "column", gap: "0.28rem", fontSize: "0.76rem", color: "var(--muted-foreground)", paddingTop: "0.35rem", borderTop: "1px solid color-mix(in oklab, var(--border) 65%, transparent)" } },
+          h("div", null, h("strong", { style: { color: "var(--foreground)" } }, "Komoditas: "), tops.length ? tops.slice(0, 3).map(function (c) { return titleCaseWords(c.komoditas); }).join(", ") : "-"),
+          h("div", null, h("strong", { style: { color: "var(--foreground)" } }, "Kelas: "), formatNum(selectedData.count_platinum) + " Platinum · " + formatNum(selectedData.count_emas) + " Gold (" + formatNum(goldPlatCount) + ")"),
+          h("div", null, h("strong", { style: { color: "var(--foreground)" } }, "Etalase: "), formatNum(selectedCurated.count) + " Produk Kurasi")
+        ),
+        renderTierBar(h, selectedData),
+        h(
+          "div",
+          { style: { display: "flex", flexDirection: "column", gap: "0.4rem", marginTop: "0.15rem" } },
+          dbProv
             ? h(
-                "div",
-                null,
-                h("div", { style: { fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.45rem" } }, "Komoditas Utama"),
-                h(
-                  "div",
-                  { style: { display: "flex", flexDirection: "column", gap: "0.35rem" } },
-                  tops.slice(0, 5).map(function (c) {
-                    return h(
-                      "button",
-                      {
-                        key: c.komoditas,
-                        type: "button",
-                        onClick: function () {
-                          setMetric("komoditas");
-                          setActiveKomoditas(c.komoditas);
-                        },
-                        style: {
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          gap: "0.5rem",
-                          padding: "0.42rem 0.65rem",
-                          borderRadius: "0.65rem",
-                          border: "1px solid var(--border)",
-                          background: "var(--color-neutral-2)",
-                          cursor: "pointer",
-                          textAlign: "left",
-                          fontSize: "0.8rem"
-                        }
-                      },
-                      h(
-                        "span",
-                        { style: { fontWeight: 500 } },
-                        titleCaseWords(c.komoditas),
-                        h("span", { style: { marginLeft: "0.4rem", fontSize: "0.72rem", color: "var(--muted-foreground)" } }, categoryShortLabel(c.kategori))
-                      ),
-                      h("span", { style: { fontWeight: 600, fontVariantNumeric: "tabular-nums", color: "var(--color-primary)" } }, formatRpShort(c.total_nilai))
-                    );
-                  })
-                )
+                "button",
+                {
+                  type: "button",
+                  className: "phd-btn phd-btn-primary",
+                  style: { width: "100%", justifyContent: "center" },
+                  onClick: function () { PHD.go("#/direktori?prov=" + encodeURIComponent(dbProv)); }
+                },
+                "Lihat Detail KUPS"
               )
             : null,
           h(
             "div",
-            { style: { display: "flex", flexDirection: "column", gap: "0.4rem", marginTop: "auto", paddingTop: "0.35rem" } },
+            { style: { display: "flex", gap: "0.4rem" } },
+            selectedCurated && selectedCurated.count > 0
+              ? h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "phd-btn",
+                    style: { flex: 1, justifyContent: "center" },
+                    onClick: function () { PHD.go("#/katalog?prov=" + encodeURIComponent(selectedProv.id)); }
+                  },
+                  "Etalase (" + formatNum(selectedCurated.count) + ")"
+                )
+              : null,
             dbProv
               ? h(
                   "button",
                   {
                     type: "button",
-                    className: "phd-btn phd-btn-primary",
-                    onClick: function () { PHD.go("#/direktori?prov=" + encodeURIComponent(dbProv)); }
+                    className: "phd-btn",
+                    style: { flex: 1, justifyContent: "center" },
+                    onClick: function () { PHD.go("#/progres?prov=" + encodeURIComponent(dbProv)); }
                   },
-                  "Direktori KUPS " + selectedProv.name
+                  "Progres Kelas"
                 )
-              : null,
-            h(
-              "div",
-              { style: { display: "flex", gap: "0.4rem" } },
-              dbProv
-                ? h(
-                    "button",
-                    {
-                      type: "button",
-                      className: "phd-btn",
-                      style: { flex: 1 },
-                      onClick: function () { PHD.go("#/progres?prov=" + encodeURIComponent(dbProv)); }
-                    },
-                    "Progres Kelas"
-                  )
-                : null,
-              selectedCurated && selectedCurated.count > 0
-                ? h(
-                    "button",
-                    {
-                      type: "button",
-                      className: "phd-btn",
-                      style: { flex: 1 },
-                      onClick: function () { PHD.go("#/katalog?prov=" + encodeURIComponent(selectedProv.id)); }
-                    },
-                    "Produk (" + formatNum(selectedCurated.count) + ")"
-                  )
-                : null
-            )
+              : null
           )
         )
       );
@@ -846,569 +848,624 @@
       tierCounts = { PLATINUM: 143, EMAS: 1648, PERAK: 6469, BIRU: 8562 };
     }
 
-    var modeToggle = h(
-      "div",
-      { className: "phd-seg-group", role: "tablist", "aria-label": "Mode peta" },
-      h(
-        "button",
-        {
-          type: "button",
-          role: "tab",
-          "aria-selected": mode === "terpadu",
-          className: "phd-seg-btn" + (mode === "terpadu" ? " is-active" : ""),
-          onClick: function () { setMode("terpadu"); }
-        },
-        "Data KUPS"
-      ),
-      h(
-        "button",
-        {
-          type: "button",
-          role: "tab",
-          "aria-selected": mode === "etalase",
-          className: "phd-seg-btn" + (mode === "etalase" ? " is-active" : ""),
-          onClick: function () { setMode("etalase"); }
-        },
-        "Peta Etalase"
-      )
-    );
-
-    if (mode === "etalase") {
-      return h(
-        "div",
-        { className: "phd-shell" },
-        h(
-          "div",
-          { className: "phd-container", style: { paddingBottom: "0.75rem" } },
-          h(
-            "div",
-            { className: "phd-page-top", style: { marginBottom: "0.5rem" } },
-            h("h1", { className: "phd-page-title" }, "Peta ", h("strong", null, "Etalase")),
-            modeToggle
-          )
-        ),
-        h(PHD.OrigPetaPage, { rootW: rootW, params: params })
-      );
-    }
-
-    var stageHeight = Math.round(Math.max(340, Math.min(490, (Math.min(rootW, 1320) / 1000) * 355 + 44)));
+    var stageHeight = Math.round(Math.max(460, Math.min(600, (rootW / 1000) * 400 + 70)));
     var lonLines = [100, 105, 110, 115, 120, 125, 130, 135, 140];
     var latLines = [5, -5, -10];
-    var visibleRankingRows = showAllProv || rankSearch.trim() ? rankingRows : rankingRows.slice(0, 8);
+    var visibleRankingRows = showAllProv || rankSearch.trim() ? rankingRows : rankingRows.slice(0, 6);
     var catTotalNte = categoriesSummary.reduce(function (acc, c) { return acc + Number(c.total_nilai || 0); }, 0) || 1;
     var catColors = ["#035925", "#2d8a4e", "#6ec485", "#94a3b8"];
+    var hasActiveFilter = metric !== "nte" || kelasFilter !== "ALL" || categoryFilter !== "ALL" || !!activeKomoditas || !!selectedSlug;
 
     return h(
       "div",
-      { className: "phd-shell" },
+      { className: "phd-shell is-unified" },
+      /* 1. UNIFIED FULL-SCREEN MAP SECTION (MERGED PETA ETALASE + DATA KUPS) */
       h(
-        "main",
-        { className: "phd-container" },
-        /* 1. MAP HERO CANVAS WITH INTEGRATED TOP FILTER BAR */
+        "section",
+        { className: "phd-map-hero is-unified", id: "peta", "aria-label": "Peta Sebaran KUPS dan Etalase Produk" },
         h(
-          "section",
-          { className: "phd-map-hero", "aria-label": "Peta Sebaran KUPS 38 Provinsi" },
+          "div",
+          {
+            ref: stageRef,
+            className: "phd-map-stage is-unified",
+            style: { height: stageHeight + "px", cursor: view.k > 1.02 ? "grab" : "default" },
+            onPointerDown: onStagePointerDown,
+            onPointerMove: onStagePointerMove,
+            onPointerUp: onStagePointerUp,
+            onPointerLeave: function () { setHoveredSlug(null); onStagePointerUp(); }
+          },
+          /* Floating Overlay Top Bar (Title Pill + Dropdown Filter Pills inside Map) */
           h(
             "div",
-            { className: "phd-map-topbar" },
+            { className: "phd-map-float-top", onPointerDown: function (e) { e.stopPropagation(); } },
             h(
               "div",
-              { className: "phd-map-title-wrap" },
-              h("h1", { className: "phd-map-title" }, h("strong", null, "Sebaran"), " KUPS"),
-              modeToggle
+              { className: "phd-float-title-pill" },
+              h("h1", null, "Sebaran KUPS & Nilai Transaksi (NTE)"),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "phd-float-icon-btn",
+                  title: hasActiveFilter ? "Reset semua filter" : "Filter peta aktif",
+                  "aria-label": "Reset filter peta",
+                  onClick: resetAllFilters
+                },
+                h(
+                  "svg",
+                  { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
+                  h("line", { x1: 4, y1: 6, x2: 20, y2: 6 }),
+                  h("line", { x1: 4, y1: 12, x2: 20, y2: 12 }),
+                  h("line", { x1: 4, y1: 18, x2: 20, y2: 18 }),
+                  h("circle", { cx: 9, cy: 6, r: 2, fill: "currentColor" }),
+                  h("circle", { cx: 15, cy: 12, r: 2, fill: "currentColor" }),
+                  h("circle", { cx: 11, cy: 18, r: 2, fill: "currentColor" })
+                )
+              )
             ),
             h(
               "div",
-              { className: "phd-filter-bar" },
+              { className: "phd-float-filters", role: "group", "aria-label": "Filter peta terpadu" },
               h(
                 "select",
                 {
-                  className: "phd-select",
-                  "aria-label": "Indikator peta",
+                  className: "phd-float-select",
+                  "aria-label": "Metrik peta",
                   value: metric,
-                  onChange: function (e) { setMetric(e.target.value); }
+                  onChange: function (e) {
+                    setMetric(e.target.value);
+                    setActiveKomoditas("");
+                    if (e.target.value === "etalase") setRankSort("etalase");
+                    else if (e.target.value === "kups") setRankSort("kups");
+                    else if (e.target.value === "gold_plat") setRankSort("gold_plat");
+                    else setRankSort("nte");
+                  }
                 },
-                h("option", { value: "nte" }, "Nilai Ekonomi"),
-                h("option", { value: "kups" }, "Unit KUPS"),
-                h("option", { value: "gold_plat" }, "Gold & Platinum"),
-                h("option", { value: "komoditas" }, "Per Komoditas")
+                h("option", { value: "nte" }, "Metrik: NTE (Rupiah)"),
+                h("option", { value: "kups" }, "Metrik: Jumlah KUPS"),
+                h("option", { value: "gold_plat" }, "Metrik: Gold & Platinum"),
+                h("option", { value: "etalase" }, "Metrik: Produk Etalase (295)")
               ),
-              metric === "nte"
-                ? h(
-                    "select",
-                    {
-                      className: "phd-select",
-                      "aria-label": "Filter sektor",
-                      value: categoryFilter,
-                      onChange: function (e) { setCategoryFilter(e.target.value || "ALL"); }
-                    },
-                    h("option", { value: "ALL" }, "Semua Sektor"),
-                    categoriesSummary.map(function (cat) {
-                      var key = String(cat.kategori_komoditas || "").toUpperCase();
-                      return h(
-                        "option",
-                        { key: key, value: key },
-                        categoryShortLabel(cat.kategori_komoditas)
-                      );
-                    })
-                  )
-                : null,
-              metric === "komoditas"
-                ? h(
-                    "select",
-                    {
-                      className: "phd-select",
-                      "aria-label": "Pilih komoditas",
-                      value: activeKomoditas,
-                      onChange: function (e) { setActiveKomoditas(e.target.value); }
-                    },
-                    topCommodityOptions.map(function (c) {
-                      return h(
-                        "option",
-                        { key: c.komoditas, value: c.komoditas },
-                        titleCaseWords(c.komoditas)
-                      );
-                    })
-                  )
-                : null,
               h(
                 "select",
                 {
-                  className: "phd-select",
-                  "aria-label": "Pilih provinsi",
+                  className: "phd-float-select",
+                  "aria-label": "Filter kelas KUPS",
+                  value: kelasFilter,
+                  onChange: function (e) { setKelasFilter(e.target.value); }
+                },
+                h("option", { value: "ALL" }, "Kelas: Semua Kelas"),
+                h("option", { value: "PLATINUM" }, "Kelas: Platinum"),
+                h("option", { value: "EMAS" }, "Kelas: Gold"),
+                h("option", { value: "PERAK" }, "Kelas: Silver"),
+                h("option", { value: "BIRU" }, "Kelas: Blue")
+              ),
+              h(
+                "select",
+                {
+                  className: "phd-float-select",
+                  "aria-label": "Filter komoditas",
+                  value: activeKomoditas,
+                  onChange: function (e) {
+                    var v = e.target.value;
+                    setActiveKomoditas(v);
+                    if (v) setKelasFilter("ALL");
+                  }
+                },
+                h("option", { value: "" }, "Komoditas: Semua"),
+                topCommodityOptions.slice(0, 30).map(function (c) {
+                  return h("option", { key: c.komoditas, value: c.komoditas }, titleCaseWords(c.komoditas));
+                })
+              ),
+              h(
+                "select",
+                {
+                  className: "phd-float-select",
+                  "aria-label": "Filter wilayah provinsi",
                   value: selectedSlug || "",
                   onChange: function (e) { setSelectedSlug(e.target.value || null); }
                 },
-                h("option", { value: "" }, "Semua Provinsi"),
+                h("option", { value: "" }, "Wilayah: Nasional"),
                 PHD.provinces
                   .slice()
                   .sort(function (a, b) { return a.name.localeCompare(b.name, "id"); })
                   .map(function (p) {
                     return h("option", { key: p.id, value: p.id }, p.name);
                   })
+              ),
+              h(
+                "select",
+                {
+                  className: "phd-float-select",
+                  "aria-label": "Filter sektor",
+                  value: categoryFilter,
+                  onChange: function (e) {
+                    setCategoryFilter(e.target.value);
+                    setActiveKomoditas("");
+                  }
+                },
+                h("option", { value: "ALL" }, "Sektor: Semua"),
+                h("option", { value: "HHBK" }, "Sektor: HHBK"),
+                h("option", { value: "HHK" }, "Sektor: HHK"),
+                h("option", { value: "JASA LINGKUNGAN" }, "Sektor: Jasa Lingkungan")
               )
             )
           ),
-          /* Interactive SVG Map Stage */
+          /* Interactive Full-Screen SVG Map */
           h(
-            "div",
+            "svg",
             {
-              ref: stageRef,
-              className: "phd-map-stage",
-              style: { height: stageHeight + "px", cursor: view.k > 1.02 ? "grab" : "default" },
-              onPointerDown: onStagePointerDown,
-              onPointerMove: onStagePointerMove,
-              onPointerUp: onStagePointerUp,
-              onPointerLeave: function () { setHoveredSlug(null); onStagePointerUp(); }
+              viewBox: "0 -54 1000 476",
+              preserveAspectRatio: "xMidYMid meet",
+              style: { width: "100%", height: "100%", display: "block" },
+              role: "img",
+              "aria-label": "Peta interaktif 38 provinsi Perhutanan Sosial Indonesia"
             },
             h(
-              "svg",
+              "g",
               {
-                viewBox: "0 -24 1000 420",
-                preserveAspectRatio: "xMidYMid meet",
-                style: { width: "100%", height: "100%", display: "block" },
-                role: "img",
-                "aria-label": "Peta interaktif 38 provinsi Perhutanan Sosial Indonesia"
+                transform: "translate(" + view.tx.toFixed(2) + " " + view.ty.toFixed(2) + ") scale(" + view.k.toFixed(3) + ")",
+                style: { transition: dragRef.current ? "none" : "transform 420ms cubic-bezier(0.32, 0.72, 0, 1)" }
               },
+              h("rect", {
+                x: -1000,
+                y: -400,
+                width: 3000,
+                height: 1200,
+                fill: "transparent",
+                onClick: function () {
+                  if (!dragRef.current && selectedSlug) setSelectedSlug(null);
+                }
+              }),
+              /* Graticules */
               h(
                 "g",
-                {
-                  transform: "translate(" + view.tx.toFixed(2) + " " + view.ty.toFixed(2) + ") scale(" + view.k.toFixed(3) + ")",
-                  style: { transition: dragRef.current ? "none" : "transform 420ms cubic-bezier(0.32, 0.72, 0, 1)" }
-                },
-                h("rect", {
-                  x: -1000,
-                  y: -400,
-                  width: 3000,
-                  height: 1200,
-                  fill: "transparent",
-                  onClick: function () {
-                    if (!dragRef.current && selectedSlug) setSelectedSlug(null);
-                  }
+                { "aria-hidden": "true", pointerEvents: "none", opacity: 0.55 },
+                lonLines.map(function (lon) {
+                  var x = PHD.lonToX(lon);
+                  return h("line", { key: "lon-" + lon, x1: x, x2: x, y1: -80, y2: 460, stroke: "rgba(18, 72, 48, 0.1)", strokeWidth: 1, vectorEffect: "non-scaling-stroke" });
                 }),
-                /* Graticules */
-                h(
-                  "g",
-                  { "aria-hidden": "true", pointerEvents: "none" },
-                  lonLines.map(function (lon) {
-                    var x = PHD.lonToX(lon);
-                    return h("line", { key: "lon-" + lon, x1: x, x2: x, y1: -60, y2: 430, stroke: "var(--color-graticule)", strokeWidth: 1, vectorEffect: "non-scaling-stroke" });
-                  }),
-                  latLines.map(function (lat) {
-                    var y = PHD.latToY(lat);
-                    return h("line", { key: "lat-" + lat, x1: -60, x2: 1060, y1: y, y2: y, stroke: "var(--color-graticule)", strokeWidth: 1, vectorEffect: "non-scaling-stroke" });
-                  }),
-                  h("line", { x1: -60, x2: 1060, y1: PHD.latToY(0), y2: PHD.latToY(0), stroke: "var(--color-land-edge)", strokeWidth: 1, strokeDasharray: "5 5", vectorEffect: "non-scaling-stroke" })
-                ),
-                /* 38 Province Paths */
-                PHD.provinces.map(function (prov) {
-                  var fill = getRampColor(metricValues[prov.id], bins);
-                  var dimmed = selectedSlug && selectedSlug !== prov.id;
-                  return h("path", {
-                    key: prov.id,
-                    d: prov.d,
-                    "data-prov": prov.id,
-                    style: {
-                      fill: fill,
-                      opacity: dimmed ? 0.48 : 1,
-                      cursor: "pointer",
-                      transition: "fill 320ms ease, opacity 240ms ease"
-                    },
-                    stroke: "var(--color-land-edge)",
-                    strokeWidth: 0.85,
-                    strokeLinejoin: "round",
-                    vectorEffect: "non-scaling-stroke",
-                    onPointerEnter: function () { setHoveredSlug(prov.id); },
-                    onClick: function (e) {
-                      e.stopPropagation();
-                      if (dragRef.current && dragRef.current.moved) return;
-                      setSelectedSlug(selectedSlug === prov.id ? null : prov.id);
-                    }
-                  });
+                latLines.map(function (lat) {
+                  var y = PHD.latToY(lat);
+                  return h("line", { key: "lat-" + lat, x1: -60, x2: 1060, y1: y, y2: y, stroke: "rgba(18, 72, 48, 0.1)", strokeWidth: 1, vectorEffect: "non-scaling-stroke" });
                 }),
-                /* Signal highlight halo for hovered / selected province */
-                [selectedSlug ? PHD.provById[selectedSlug] : null, hoveredProv].filter(Boolean).map(function (lit) {
-                  return h(
-                    "g",
-                    { key: "lit-" + lit.id, pointerEvents: "none" },
-                    h("path", {
-                      d: lit.d,
-                      fill: "none",
-                      stroke: "var(--color-signal)",
-                      strokeOpacity: 0.85,
-                      strokeWidth: 6.5,
-                      strokeLinejoin: "round",
-                      vectorEffect: "non-scaling-stroke"
-                    }),
-                    h("path", {
-                      d: lit.d,
-                      style: { fill: getRampColor(metricValues[lit.id], bins) },
-                      stroke: "var(--color-primary)",
-                      strokeWidth: 1.6,
-                      strokeLinejoin: "round",
-                      vectorEffect: "non-scaling-stroke"
-                    })
-                  );
-                })
-              )
-            ),
-            /* Floating Province Flag Pills (when unzoomed) */
-            view.k <= 1.15
-              ? h(
-                  "div",
-                  { style: { position: "absolute", inset: 0, pointerEvents: "none", zIndex: 15 } },
-                  flagItems.map(function (item) {
-                    var leftPct = (item.ax / 1000) * 100;
-                    var topPct = ((item.ay + 24) / 420) * 100;
-                    if (isDesktop && selectedSlug && leftPct > 68) return null;
-                    return h(
-                      "button",
-                      {
-                        key: item.id,
-                        type: "button",
-                        className: "phd-map-flag" + (selectedSlug === item.id ? " is-selected" : ""),
-                        style: { left: leftPct.toFixed(2) + "%", top: topPct.toFixed(2) + "%" },
-                        onPointerEnter: function () { setHoveredSlug(item.id); },
-                        onPointerLeave: function () { setHoveredSlug(null); },
-                        onClick: function (e) {
-                          e.stopPropagation();
-                          setSelectedSlug(selectedSlug === item.id ? null : item.id);
-                        }
-                      },
-                      h("span", { className: "phd-map-flag-dot" }, provShortLabel(item.id, item.name)),
-                      h("span", null, item.topLabel),
-                      h("span", { style: { opacity: 0.78, fontVariantNumeric: "tabular-nums" } }, formatMetricShort(item.val))
-                    );
-                  })
-                )
-              : null,
-            /* Reset pill when zoomed or selected */
-            (view.k > 1.05 || selectedSlug)
-              ? h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "phd-btn",
-                    style: { position: "absolute", top: "0.9rem", left: "0.9rem", zIndex: 32, background: "rgba(255,255,255,0.94)", boxShadow: "0 4px 12px rgba(0,0,0,0.08)" },
-                    onClick: resetMap
-                  },
-                  "Seluruh Indonesia"
-                )
-              : null,
-            /* Zoom Buttons */
-            h(
-              "div",
-              {
-                className: "phd-map-zoom",
-                style: { right: isDesktop && selectedProv ? "384px" : "16px" },
-                onPointerDown: function (e) { e.stopPropagation(); }
-              },
-              h("button", { type: "button", "aria-label": "Perbesar peta", onClick: function () { zoomBy(1.5); } }, "+"),
-              h("button", { type: "button", "aria-label": "Perkecil peta", onClick: function () { zoomBy(1 / 1.5); } }, "-"),
-              h("button", { type: "button", "aria-label": "Reset tampilan peta", onClick: resetMap, style: { fontSize: "0.78rem" } }, "1:1")
-            ),
-            /* Cursor-following Hover Card */
-            hoveredProv && hoveredData
-              ? (function () {
-                  var boxW = 296;
-                  var maxW = (mousePos.w || 960) - (isDesktop && selectedProv ? 388 : 16);
-                  var left = mousePos.x + 20 + boxW > maxW ? Math.max(12, mousePos.x - boxW - 16) : mousePos.x + 20;
-                  var top = Math.max(12, Math.min((mousePos.h || stageHeight) - 190, mousePos.y - 24));
-                  var hTops = (hoveredData.top_commodities || []).filter(function (c) { return !isCarbonText(c.komoditas); });
-                  var hCurated = (PHD.curatedByProv && PHD.curatedByProv[hoveredProv.id]) || { count: 0 };
-                  return h(
-                    "div",
-                    { className: "phd-map-hover", style: { left: left + "px", top: top + "px" } },
-                    h(
-                      "div",
-                      { style: { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem" } },
-                      h("strong", { style: { fontSize: "0.98rem" } }, hoveredProv.name),
-                      h("span", { style: { fontSize: "0.82rem", fontWeight: 700, color: "var(--color-primary)" } }, formatMetricShort(metricValues[hoveredProv.id]))
-                    ),
-                    h(
-                      "div",
-                      { style: { marginTop: "0.35rem", fontSize: "0.78rem", color: "var(--muted-foreground)", display: "flex", justifyContent: "space-between" } },
-                      h("span", null, formatNum(hoveredData.total_kups) + " KUPS"),
-                      h("span", null, formatNum(hCurated.count) + " produk")
-                    ),
-                    h("div", { style: { marginTop: "0.45rem" } }, renderTierBar(h, hoveredData)),
-                    h(
-                      "div",
-                      { style: { marginTop: "0.4rem", display: "flex", justifyContent: "space-between", fontSize: "0.72rem", color: "var(--muted-foreground)" } },
-                      h("span", null, "Plat " + formatNum(hoveredData.count_platinum)),
-                      h("span", null, "Gold " + formatNum(hoveredData.count_emas)),
-                      h("span", null, "Silver " + formatNum(hoveredData.count_perak)),
-                      h("span", null, "Blue " + formatNum(hoveredData.count_biru))
-                    ),
-                    hTops.length > 0
-                      ? h(
-                          "div",
-                          { style: { marginTop: "0.5rem", paddingTop: "0.45rem", borderTop: "1px solid var(--border)", fontSize: "0.75rem", color: "var(--muted-foreground)" } },
-                          h("strong", { style: { color: "var(--foreground)" } }, hTops.slice(0, 3).map(function (c) { return titleCaseWords(c.komoditas); }).join(", "))
-                        )
-                      : null
-                  );
-                })()
-              : null,
-            /* Desktop Floating Right Detail Panel */
-            isDesktop && selectedProv ? h("aside", { className: "phd-map-panel-desktop" }, renderSelectedPanel()) : null,
-            /* Floating Compact Scale Legend (bottom-left inside map) */
-            h(
-              "div",
-              { className: "phd-map-legend-float" },
-              h("span", { style: { fontWeight: 600, color: "var(--foreground)" } }, "Skala"),
-              h(
-                "span",
-                { style: { display: "inline-flex", alignItems: "center", gap: "0.25rem" } },
-                h("span", { className: "phd-ramp-swatch", style: { background: "var(--color-land)" } }),
-                "0"
+                h("line", { x1: -60, x2: 1060, y1: PHD.latToY(0), y2: PHD.latToY(0), stroke: "rgba(18, 72, 48, 0.22)", strokeWidth: 1, strokeDasharray: "5 5", vectorEffect: "non-scaling-stroke" })
               ),
-              bins.map(function (b, idx) {
-                var next = bins[idx + 1];
-                var lbl = next ? formatMetricShort(b) + " - " + formatMetricShort(next) : ">= " + formatMetricShort(b);
+              /* 38 Province Paths */
+              PHD.provinces.map(function (prov) {
+                var fill = getRampColor(metricValues[prov.id], bins);
+                var dimmed = selectedSlug && selectedSlug !== prov.id;
+                return h("path", {
+                  key: prov.id,
+                  d: prov.d,
+                  "data-prov": prov.id,
+                  style: {
+                    fill: fill,
+                    opacity: dimmed ? 0.48 : 1,
+                    cursor: "pointer",
+                    transition: "fill 320ms ease, opacity 240ms ease"
+                  },
+                  stroke: "rgba(255, 255, 255, 0.72)",
+                  strokeWidth: 0.9,
+                  strokeLinejoin: "round",
+                  vectorEffect: "non-scaling-stroke",
+                  onPointerEnter: function () { setHoveredSlug(prov.id); },
+                  onClick: function (e) {
+                    e.stopPropagation();
+                    if (dragRef.current && dragRef.current.moved) return;
+                    setSelectedSlug(selectedSlug === prov.id ? null : prov.id);
+                  }
+                });
+              }),
+              /* Signal highlight halo for hovered / selected province */
+              [selectedSlug ? PHD.provById[selectedSlug] : null, hoveredProv].filter(Boolean).map(function (lit) {
                 return h(
-                  "span",
-                  { key: idx, style: { display: "inline-flex", alignItems: "center", gap: "0.25rem" } },
-                  h("span", { className: "phd-ramp-swatch", style: { background: getRampColor(b, bins) } }),
-                  lbl
+                  "g",
+                  { key: "lit-" + lit.id, pointerEvents: "none" },
+                  h("path", {
+                    d: lit.d,
+                    fill: "none",
+                    stroke: "var(--color-signal)",
+                    strokeOpacity: 0.85,
+                    strokeWidth: 6,
+                    strokeLinejoin: "round",
+                    vectorEffect: "non-scaling-stroke"
+                  }),
+                  h("path", {
+                    d: lit.d,
+                    style: { fill: getRampColor(metricValues[lit.id], bins) },
+                    stroke: "var(--color-primary)",
+                    strokeWidth: 1.6,
+                    strokeLinejoin: "round",
+                    vectorEffect: "non-scaling-stroke"
+                  })
                 );
               })
             )
           ),
-          /* Mobile Inline Selected Province Panel */
-          !isDesktop && selectedProv ? h("div", { className: "phd-map-panel-mobile" }, renderSelectedPanel()) : null
+          /* Glowing Circular Hotspot Pins (Matching Mockup Map Markers) */
+          view.k <= 1.15
+            ? h(
+                "div",
+                { style: { position: "absolute", inset: 0, pointerEvents: "none", zIndex: 16 } },
+                hotspotItems.map(function (item) {
+                  var leftPct = (item.ax / 1000) * 100;
+                  var topPct = ((item.ay + 54) / 476) * 100;
+                  if (isDesktop && selectedSlug && leftPct > 64) return null;
+                  return h(
+                    "button",
+                    {
+                      key: item.id,
+                      type: "button",
+                      className: "phd-hotspot is-" + item.tone + (selectedSlug === item.id ? " is-selected" : ""),
+                      style: { left: leftPct.toFixed(2) + "%", top: topPct.toFixed(2) + "%" },
+                      onPointerEnter: function () { setHoveredSlug(item.id); },
+                      onPointerLeave: function () { setHoveredSlug(null); },
+                      onClick: function (e) {
+                        e.stopPropagation();
+                        setSelectedSlug(selectedSlug === item.id ? null : item.id);
+                      }
+                    },
+                    h(
+                      "span",
+                      { className: "phd-hotspot-ring", "aria-hidden": "true" },
+                      h(
+                        "span",
+                        { className: "phd-hotspot-core" },
+                        h(
+                          "svg",
+                          { width: 12, height: 12, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.3, strokeLinecap: "round", strokeLinejoin: "round" },
+                          h("path", { d: "M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" }),
+                          h("path", { d: "M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" })
+                        )
+                      )
+                    ),
+                    h("span", { className: "phd-hotspot-lbl" }, item.topLabel + " · " + formatMetricShort(item.val))
+                  );
+                })
+              )
+            : null,
+          /* Reset Pill when zoomed or selected */
+          (view.k > 1.05 || selectedSlug)
+            ? h(
+                "button",
+                {
+                  type: "button",
+                  className: "phd-btn",
+                  style: { position: "absolute", top: "4.8rem", left: "1.5rem", zIndex: 32, background: "rgba(255,255,255,0.94)", boxShadow: "0 6px 16px rgba(0,0,0,0.08)" },
+                  onClick: resetMap
+                },
+                "Seluruh Indonesia"
+              )
+            : null,
+          /* Floating Right-edge Vertical Zoom Rail */
+          h(
+            "div",
+            {
+              className: "phd-map-zoom is-rail",
+              onPointerDown: function (e) { e.stopPropagation(); }
+            },
+            h("button", { type: "button", "aria-label": "Perbesar peta", onClick: function () { zoomBy(1.5); } }, "+"),
+            h("button", { type: "button", "aria-label": "Perkecil peta", onClick: function () { zoomBy(1 / 1.5); } }, "-"),
+            h("button", { type: "button", "aria-label": "Reset tampilan peta", onClick: resetMap, style: { fontSize: "0.72rem" } }, "1:1")
+          ),
+          /* Compact Floating Scale Legend Pill (Bottom-left above KPI Dock) */
+          h(
+            "div",
+            { className: "phd-map-legend-float is-unified", onPointerDown: function (e) { e.stopPropagation(); } },
+            h(
+              "span",
+              { style: { display: "inline-flex", alignItems: "center", gap: "0.28rem" } },
+              h("span", { className: "phd-ramp-swatch", style: { background: "var(--color-land)" } }),
+              "0"
+            ),
+            bins.map(function (b, idx) {
+              var next = bins[idx + 1];
+              var lbl = next ? formatMetricShort(b) : ">= " + formatMetricShort(b);
+              return h(
+                "span",
+                { key: idx, style: { display: "inline-flex", alignItems: "center", gap: "0.28rem", fontVariantNumeric: "tabular-nums" } },
+                h("span", { className: "phd-ramp-swatch", style: { background: getRampColor(b, bins) } }),
+                lbl
+              );
+            })
+          ),
+          /* Cursor-following Hover Card */
+          hoveredProv && hoveredData
+            ? (function () {
+                var boxW = 268;
+                var maxW = (mousePos.w || 960) - (isDesktop && selectedProv ? 390 : 16);
+                var left = mousePos.x + 18 + boxW > maxW ? Math.max(12, mousePos.x - boxW - 14) : mousePos.x + 18;
+                var top = Math.max(76, Math.min((mousePos.h || stageHeight) - 180, mousePos.y - 24));
+                var hTops = (hoveredData.top_commodities || []).filter(function (c) { return !isCarbonText(c.komoditas); });
+                var hCurated = (PHD.curatedByProv && PHD.curatedByProv[hoveredProv.id]) || { count: 0 };
+                return h(
+                  "div",
+                  { className: "phd-map-hover", style: { left: left + "px", top: top + "px" } },
+                  h(
+                    "div",
+                    { style: { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem" } },
+                    h("strong", { style: { fontSize: "0.94rem" } }, hoveredProv.name),
+                    h("span", { style: { fontSize: "0.8rem", fontWeight: 700, color: "var(--color-primary)" } }, formatMetricShort(metricValues[hoveredProv.id]))
+                  ),
+                  h(
+                    "div",
+                    { style: { marginTop: "0.3rem", fontSize: "0.75rem", color: "var(--muted-foreground)", display: "flex", justifyContent: "space-between" } },
+                    h("span", null, formatNum(hoveredData.total_kups) + " KUPS"),
+                    h("span", null, formatNum(hCurated.count) + " produk etalase")
+                  ),
+                  h("div", { style: { marginTop: "0.4rem" } }, renderTierBar(h, hoveredData)),
+                  hTops.length > 0
+                    ? h(
+                        "div",
+                        { style: { marginTop: "0.45rem", paddingTop: "0.4rem", borderTop: "1px solid var(--border)", fontSize: "0.73rem", color: "var(--muted-foreground)" } },
+                        h("strong", { style: { color: "var(--foreground)" } }, hTops.slice(0, 3).map(function (c) { return titleCaseWords(c.komoditas); }).join(", "))
+                      )
+                    : null
+                );
+              })()
+            : null,
+          /* Desktop Floating Detail Card inside Map */
+          isDesktop && selectedProv ? h("aside", { className: "phd-map-panel-desktop is-unified" }, renderSelectedPanel()) : null
         ),
+        /* Mobile Inline Selected Province Panel */
+        !isDesktop && selectedProv ? h("div", { className: "phd-map-panel-mobile" }, renderSelectedPanel()) : null
+      ),
 
-        /* 2. HORIZONTAL KPI STRIP (Reference Layout Middle Strip) */
+      /* 2. FLOATING 6-CARD KPI DOCK + BOTTOM SPLIT DASHBOARD */
+      h(
+        "main",
+        { className: "phd-container-wide" },
         h(
           "section",
-          { className: "phd-kpi-strip", "aria-label": "Ringkasan KPI Nasional" },
+          { className: "phd-kpi-dock", "aria-label": "Ringkasan KPI Nasional" },
           [
             {
-              icon: "nte",
-              val: formatRpShort(kpi.total_nilai_ekonomi),
-              lbl: "Nilai Ekonomi",
-              pts: [[2, 16], [16, 13], [30, 15], [44, 9], [58, 11], [70, 5]],
-              color: "#035925"
-            },
-            {
-              icon: "kups",
               val: formatNum(kpi.total_kups),
-              lbl: "Unit KUPS",
-              pts: [[2, 17], [16, 15], [30, 12], [44, 13], [58, 8], [70, 6]],
+              lbl: "Total KUPS",
+              pts: [[2, 16], [16, 13], [30, 14], [44, 9], [58, 10], [70, 5]],
               color: "#035925"
             },
             {
-              icon: "kps",
+              val: formatRpShort(kpi.total_nilai_ekonomi),
+              lbl: "Nilai Transaksi (NTE)",
+              pts: [[2, 17], [16, 15], [30, 12], [44, 11], [58, 7], [70, 4]],
+              color: "#035925"
+            },
+            {
               val: formatNum(kpi.total_kps),
               lbl: "Lembaga SK",
-              pts: [[2, 14], [16, 12], [30, 14], [44, 10], [58, 9], [70, 7]],
+              pts: [[2, 14], [16, 11], [30, 14], [44, 9], [58, 11], [70, 6]],
               color: "#2d8a4e"
             },
             {
-              icon: "tier",
+              val: formatNum(PHD.catalog ? PHD.catalog.count : 295),
+              lbl: "Produk Etalase Kurasi",
+              pts: [[2, 16], [16, 14], [30, 11], [44, 12], [58, 7], [70, 5]],
+              color: "#035925"
+            },
+            {
               val: formatNum(totalGoldPlat),
-              lbl: "Gold & Platinum",
-              pts: [[2, 18], [16, 16], [30, 13], [44, 10], [58, 7], [70, 4]],
+              lbl: "KUPS Gold & Platinum",
+              pts: [[2, 18], [16, 15], [30, 13], [44, 9], [58, 6], [70, 4]],
               color: "#b8860b"
             },
             {
-              icon: "prod",
-              val: formatNum(PHD.catalog ? PHD.catalog.count : 295),
-              lbl: "Produk Etalase",
-              pts: [[2, 15], [16, 14], [30, 11], [44, 12], [58, 7], [70, 6]],
-              color: "#035925"
+              val: formatNum(kpi.total_komoditas || 170),
+              lbl: "Komoditas Aktif",
+              pts: [[2, 15], [16, 13], [30, 12], [44, 10], [58, 8], [70, 6]],
+              color: "#0f766e"
             }
           ].map(function (item) {
             return h(
               "div",
-              { key: item.lbl, className: "phd-kpi-cell" },
+              { key: item.lbl, className: "phd-kpi-card" },
               h(
                 "div",
-                { className: "phd-kpi-top" },
-                renderKpiIcon(h, item.icon),
+                { className: "phd-kpi-card-row" },
+                h("div", { className: "phd-kpi-card-val" }, item.val),
                 renderSparkline(h, item.pts, item.color)
               ),
-              h(
-                "div",
-                { className: "phd-kpi-bottom" },
-                h("div", { className: "phd-kpi-val" }, item.val),
-                h("div", { className: "phd-kpi-lbl" }, item.lbl)
-              )
+              h("div", { className: "phd-kpi-card-lbl" }, item.lbl)
             );
           })
         ),
 
-        /* 3. BOTTOM SPLIT: DATA PROVINSI (LEFT) + RINGKASAN SEBARAN (RIGHT) */
+        /* 3. BOTTOM SPLIT: DAFTAR PROVINSI & ETALASE (65%) + DISTRIBUSI KELAS KUPS (35%) */
         h(
           "section",
           { className: "phd-split-grid" },
-          /* LEFT: Clean Table */
+          /* LEFT: Clean Table / Etalase Switcher */
           h(
             "div",
             { className: "phd-surface-card" },
             h(
               "div",
               { className: "phd-panel-head" },
-              h("h2", { className: "phd-panel-title" }, "Data ", h("strong", null, "Provinsi")),
+              h(
+                "div",
+                { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.75rem" } },
+                h("h2", { className: "phd-panel-title" }, "Daftar ", h("strong", null, "KUPS & Etalase")),
+                h(
+                  "div",
+                  { className: "phd-seg-group", role: "tablist", "aria-label": "Mode daftar" },
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      role: "tab",
+                      "aria-selected": tableTab === "provinsi",
+                      className: "phd-seg-btn" + (tableTab === "provinsi" ? " is-active" : ""),
+                      onClick: function () { setTableTab("provinsi"); }
+                    },
+                    "Provinsi (" + rankingRows.length + ")"
+                  ),
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      role: "tab",
+                      "aria-selected": tableTab === "etalase",
+                      className: "phd-seg-btn" + (tableTab === "etalase" ? " is-active" : ""),
+                      onClick: function () { setTableTab("etalase"); }
+                    },
+                    "Produk Etalase (" + filteredProducts.length + ")"
+                  )
+                )
+              ),
               h(
                 "div",
                 { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.45rem" } },
                 h("input", {
                   type: "search",
                   className: "phd-input",
-                  style: { width: "175px" },
-                  placeholder: "Cari provinsi...",
+                  style: { width: "178px" },
+                  placeholder: tableTab === "provinsi" ? "Cari provinsi..." : "Cari produk / KUPS...",
                   value: rankSearch,
                   onChange: function (e) { setRankSearch(e.target.value); }
                 }),
-                h(
-                  "select",
-                  {
-                    className: "phd-select",
-                    "aria-label": "Urutkan provinsi",
-                    value: rankSort,
-                    onChange: function (e) { setRankSort(e.target.value); }
-                  },
-                  h("option", { value: "nte" }, "Nilai Ekonomi"),
-                  h("option", { value: "kups" }, "Unit KUPS"),
-                  h("option", { value: "gold_plat" }, "Gold & Platinum"),
-                  h("option", { value: "etalase" }, "Etalase")
-                )
-              )
-            ),
-            h(
-              "div",
-              { className: "phd-table-wrap" },
-              h(
-                "table",
-                { className: "phd-table" },
-                h(
-                  "thead",
-                  null,
-                  h(
-                    "tr",
-                    null,
-                    h("th", null, "Provinsi"),
-                    h("th", { className: "phd-num" }, metric === "komoditas" ? titleCaseWords(activeKomoditas) : "Nilai Ekonomi"),
-                    h("th", { className: "phd-num" }, "KUPS"),
-                    h("th", null, "Komoditas Utama"),
-                    h("th", { className: "phd-num" }, "Aksi")
-                  )
-                ),
-                h(
-                  "tbody",
-                  null,
-                  visibleRankingRows.map(function (row) {
-                    var active = selectedSlug === row.slug;
-                    return h(
-                      "tr",
+                tableTab === "provinsi"
+                  ? h(
+                      "select",
                       {
-                        key: row.slug,
-                        className: active ? "is-active" : "",
-                        style: { cursor: "pointer" },
-                        onClick: function () {
-                          setSelectedSlug(active ? null : row.slug);
-                          if (stageRef.current) {
-                            stageRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
-                          }
-                        }
+                        className: "phd-select",
+                        "aria-label": "Urutkan provinsi",
+                        value: rankSort,
+                        onChange: function (e) { setRankSort(e.target.value); }
                       },
-                      h(
-                        "td",
-                        { style: { fontWeight: 500 } },
-                        row.name,
-                        h("div", { style: { marginTop: "0.28rem", maxWidth: "130px" } }, renderTierBar(h, row))
-                      ),
-                      h("td", { className: "phd-num", style: { fontWeight: 600, color: "var(--color-primary)" } }, formatRpShort(row.nte)),
-                      h("td", { className: "phd-num" }, formatNum(row.totalKups)),
-                      h("td", { style: { color: "var(--muted-foreground)" } }, row.topComm),
-                      h(
-                        "td",
-                        { className: "phd-num", onClick: function (e) { e.stopPropagation(); } },
-                        row.dbProv
-                          ? h(
-                              "button",
-                              {
-                                type: "button",
-                                className: "phd-btn",
-                                style: { padding: "0.24rem 0.7rem", fontSize: "0.75rem" },
-                                onClick: function () { PHD.go("#/direktori?prov=" + encodeURIComponent(row.dbProv)); }
-                              },
-                              "Buka"
-                            )
-                          : h("span", { style: { color: "var(--muted-foreground)", fontSize: "0.75rem" } }, "-")
-                      )
-                    );
-                  })
-                )
+                      h("option", { value: "nte" }, "NTE (Rupiah)"),
+                      h("option", { value: "kups" }, "Unit KUPS"),
+                      h("option", { value: "gold_plat" }, "Gold & Platinum"),
+                      h("option", { value: "etalase" }, "Produk Etalase")
+                    )
+                  : null
               )
             ),
-            !rankSearch.trim() && rankingRows.length > 8
+            tableTab === "provinsi"
               ? h(
-                  "div",
-                  { style: { padding: "0.7rem 1.25rem", borderTop: "1px solid color-mix(in oklab, var(--border) 65%, transparent)", textAlign: "center" } },
+                  React.Fragment,
+                  null,
                   h(
-                    "button",
-                    {
-                      type: "button",
-                      className: "phd-btn",
-                      onClick: function () { setShowAllProv(!showAllProv); }
-                    },
-                    showAllProv ? "Tampilkan Ringkas" : ("Lihat Semua " + rankingRows.length + " Provinsi")
+                    "div",
+                    { className: "phd-table-wrap" },
+                    h(
+                      "table",
+                      { className: "phd-table" },
+                      h(
+                        "thead",
+                        null,
+                        h(
+                          "tr",
+                          null,
+                          h("th", null, "Provinsi"),
+                          h("th", null, "Komoditas Utama"),
+                          h("th", null, "Kelas"),
+                          h("th", { className: "phd-num" }, activeKomoditas ? titleCaseWords(activeKomoditas) : "NTE (Rupiah)"),
+                          h("th", { className: "phd-num" }, "Etalase"),
+                          h("th", { className: "phd-num" }, "Aksi")
+                        )
+                      ),
+                      h(
+                        "tbody",
+                        null,
+                        visibleRankingRows.map(function (row) {
+                          var active = selectedSlug === row.slug;
+                          return h(
+                            "tr",
+                            {
+                              key: row.slug,
+                              className: active ? "is-active" : "",
+                              style: { cursor: "pointer" },
+                              onClick: function () {
+                                setSelectedSlug(active ? null : row.slug);
+                                if (stageRef.current) {
+                                  stageRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+                                }
+                              }
+                            },
+                            h(
+                              "td",
+                              { style: { fontWeight: 600 } },
+                              row.name,
+                              h("div", { style: { fontSize: "0.72rem", fontWeight: 400, color: "var(--muted-foreground)" } }, formatNum(row.totalKups) + " KUPS")
+                            ),
+                            h("td", { style: { color: "var(--muted-foreground)" } }, row.topComm),
+                            h("td", null, renderTierBadge(h, row.domTier)),
+                            h("td", { className: "phd-num", style: { fontWeight: 600, color: "var(--color-primary)" } }, formatRpShort(row.nte)),
+                            h("td", { className: "phd-num", style: { color: "var(--muted-foreground)" } }, row.curatedCount > 0 ? formatNum(row.curatedCount) + " produk" : "-"),
+                            h(
+                              "td",
+                              { className: "phd-num", onClick: function (e) { e.stopPropagation(); } },
+                              row.dbProv
+                                ? h(
+                                    "button",
+                                    {
+                                      type: "button",
+                                      className: "phd-btn",
+                                      style: { padding: "0.24rem 0.72rem", fontSize: "0.75rem" },
+                                      onClick: function () { PHD.go("#/direktori?prov=" + encodeURIComponent(row.dbProv)); }
+                                    },
+                                    "Detail"
+                                  )
+                                : h("span", { style: { color: "var(--muted-foreground)", fontSize: "0.75rem" } }, "-")
+                            )
+                          );
+                        })
+                      )
+                    )
+                  ),
+                  !rankSearch.trim() && rankingRows.length > 6
+                    ? h(
+                        "div",
+                        { style: { padding: "0.68rem 1.25rem", borderTop: "1px solid color-mix(in oklab, var(--border) 65%, transparent)", textAlign: "center" } },
+                        h(
+                          "button",
+                          {
+                            type: "button",
+                            className: "phd-btn",
+                            onClick: function () { setShowAllProv(!showAllProv); }
+                          },
+                          showAllProv ? "Tampilkan Ringkas" : ("Lihat Semua " + rankingRows.length + " Provinsi")
+                        )
+                      )
+                    : null
+                )
+              : h(
+                  "div",
+                  { style: { padding: "1rem 1.25rem 1.25rem" } },
+                  filteredProducts.length > 0
+                    ? h(
+                        "div",
+                        { className: "phd-grid-3" },
+                        filteredProducts.slice(0, 6).map(function (prod) {
+                          return h(PHD.ProductCard, { key: prod.id, p: prod, context: "katalog" });
+                        })
+                      )
+                    : h("div", { style: { textAlign: "center", padding: "1.5rem", color: "var(--muted-foreground)", fontSize: "0.84rem" } }, "Tidak ada produk etalase yang sesuai filter."),
+                  h(
+                    "div",
+                    { style: { marginTop: "0.95rem", textAlign: "center" } },
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "phd-btn phd-btn-primary",
+                        onClick: function () { PHD.go(selectedProv ? "#/katalog?prov=" + encodeURIComponent(selectedProv.id) : "#/katalog"); }
+                      },
+                      "Buka Katalog Lengkap (" + formatNum(filteredProducts.length) + " Produk)"
+                    )
                   )
                 )
-              : null
           ),
 
-          /* RIGHT: Ringkasan Sebaran Card (Reference: Exception Stats) */
+          /* RIGHT: Distribusi Kelas KUPS (Matching Mockup Right Card) */
           h(
             "aside",
             { className: "phd-surface-card" },
             h(
               "div",
               { className: "phd-panel-head" },
-              h("h2", { className: "phd-panel-title" }, "Ringkasan ", h("strong", null, "Sebaran"))
+              h("h2", { className: "phd-panel-title" }, "Distribusi ", h("strong", null, "Kelas KUPS"))
             ),
             h(
               "div",
@@ -1423,7 +1480,16 @@
                     className: "phd-pill" + (statsTab === "kelas" ? " is-active" : ""),
                     onClick: function () { setStatsTab("kelas"); }
                   },
-                  "Kelas KUPS"
+                  "Kelas"
+                ),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "phd-pill" + (statsTab === "komoditas" ? " is-active" : ""),
+                    onClick: function () { setStatsTab("komoditas"); }
+                  },
+                  "Komoditas"
                 ),
                 h(
                   "button",
@@ -1441,7 +1507,7 @@
                     null,
                     h(
                       "div",
-                      { className: "phd-stat-numbers" },
+                      { className: "phd-dist-row" },
                       [
                         { k: "PLATINUM", lbl: "Platinum", val: tierCounts.PLATINUM, color: "var(--color-kelas-platinum)" },
                         { k: "EMAS", lbl: "Gold", val: tierCounts.EMAS, color: "var(--color-kelas-gold)" },
@@ -1450,10 +1516,14 @@
                       ].map(function (st) {
                         return h(
                           "div",
-                          { key: st.k, className: "phd-stat-item" },
-                          h("span", { className: "phd-tier-dot", style: { background: st.color, width: "0.52rem", height: "0.52rem" } }),
-                          h("span", { className: "phd-stat-big" }, formatNum(st.val)),
-                          h("span", { className: "phd-stat-lbl" }, st.lbl)
+                          { key: st.k, className: "phd-dist-item" },
+                          h(
+                            "div",
+                            { className: "phd-dist-top" },
+                            h("span", { className: "phd-tier-dot", style: { background: st.color, width: "0.5rem", height: "0.5rem" } }),
+                            h("span", { className: "phd-dist-val" }, formatNum(st.val))
+                          ),
+                          h("span", { className: "phd-dist-lbl" }, st.lbl)
                         );
                       })
                     ),
@@ -1465,7 +1535,7 @@
                     }),
                     h(
                       "div",
-                      { style: { display: "flex", gap: "0.5rem", paddingTop: "0.25rem" } },
+                      { style: { display: "flex", gap: "0.45rem", paddingTop: "0.3rem" } },
                       h(
                         "button",
                         { type: "button", className: "phd-btn phd-btn-primary", style: { flex: 1 }, onClick: function () { PHD.go("#/progres"); } },
@@ -1478,106 +1548,79 @@
                       )
                     )
                   )
-                : h(
-                    React.Fragment,
-                    null,
-                    h(
-                      "div",
-                      { style: { display: "flex", flexDirection: "column", gap: "0.75rem" } },
-                      categoriesSummary.slice(0, 4).map(function (cat, idx) {
-                        var pct = Math.max(2, Math.round((Number(cat.total_nilai || 0) / catTotalNte) * 100));
-                        return h(
-                          "div",
-                          { key: cat.kategori_komoditas || idx },
-                          h(
-                            "div",
-                            { style: { display: "flex", justifyContent: "space-between", fontSize: "0.82rem", marginBottom: "0.28rem" } },
-                            h("span", { style: { fontWeight: 500 } }, categoryShortLabel(cat.kategori_komoditas)),
-                            h("span", { style: { fontWeight: 600, fontVariantNumeric: "tabular-nums" } }, formatRpShort(cat.total_nilai))
-                          ),
-                          h(
-                            "div",
-                            { className: "phd-tier-bar" },
-                            h("span", { style: { width: pct + "%", background: catColors[idx % catColors.length] } })
-                          )
-                        );
-                      })
-                    ),
-                    h(
-                      "div",
-                      { style: { display: "flex", gap: "0.5rem", paddingTop: "0.25rem" } },
+                : statsTab === "komoditas"
+                  ? h(
+                      React.Fragment,
+                      null,
                       h(
-                        "button",
-                        { type: "button", className: "phd-btn phd-btn-primary", style: { flex: 1 }, onClick: function () { PHD.go("#/katalog"); } },
-                        "Buka Katalog"
+                        "div",
+                        { style: { display: "flex", flexDirection: "column", gap: "0.55rem" } },
+                        topCommodityOptions.slice(0, 5).map(function (c) {
+                          return h(
+                            "button",
+                            {
+                              key: c.komoditas,
+                              type: "button",
+                              onClick: function () {
+                                setActiveKomoditas(c.komoditas);
+                                setKelasFilter("ALL");
+                              },
+                              style: {
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: "0.5rem",
+                                padding: "0.45rem 0.65rem",
+                                borderRadius: "0.65rem",
+                                border: "1px solid var(--border)",
+                                background: activeKomoditas === c.komoditas ? "#eef5f0" : "#ffffff",
+                                cursor: "pointer",
+                                fontSize: "0.8rem"
+                              }
+                            },
+                            h("span", { style: { fontWeight: 600, color: "var(--foreground)" } }, titleCaseWords(c.komoditas)),
+                            h("span", { style: { fontWeight: 600, color: "var(--color-primary)", fontVariantNumeric: "tabular-nums" } }, formatRpShort(c.total_nilai))
+                          );
+                        })
                       )
                     )
-                  )
+                  : h(
+                      React.Fragment,
+                      null,
+                      h(
+                        "div",
+                        { style: { display: "flex", flexDirection: "column", gap: "0.7rem" } },
+                        categoriesSummary.slice(0, 4).map(function (cat, idx) {
+                          var pct = Math.max(2, Math.round((Number(cat.total_nilai || 0) / catTotalNte) * 100));
+                          return h(
+                            "div",
+                            { key: cat.kategori_komoditas || idx },
+                            h(
+                              "div",
+                              { style: { display: "flex", justifyContent: "space-between", fontSize: "0.8rem", marginBottom: "0.26rem" } },
+                              h("span", { style: { fontWeight: 500 } }, categoryShortLabel(cat.kategori_komoditas)),
+                              h("span", { style: { fontWeight: 600, fontVariantNumeric: "tabular-nums" } }, formatRpShort(cat.total_nilai))
+                            ),
+                            h(
+                              "div",
+                              { className: "phd-tier-bar" },
+                              h("span", { style: { width: pct + "%", background: catColors[idx % catColors.length] } })
+                            )
+                          );
+                        })
+                      ),
+                      h(
+                        "div",
+                        { style: { display: "flex", gap: "0.45rem", paddingTop: "0.25rem" } },
+                        h(
+                          "button",
+                          { type: "button", className: "phd-btn phd-btn-primary", style: { flex: 1 }, onClick: function () { PHD.go("#/katalog"); } },
+                          "Buka Katalog"
+                        )
+                      )
+                    )
             )
           )
-        ),
-
-        /* 4. PRODUK ETALASE (CLEAN COMPACT) */
-        h(
-          "section",
-          { className: "phd-section" },
-          h(
-            "div",
-            { className: "phd-section-head" },
-            h(
-              "h2",
-              { className: "phd-section-title" },
-              selectedProv
-                ? h(React.Fragment, null, "Produk ", h("strong", null, selectedProv.name))
-                : h(React.Fragment, null, "Produk ", h("strong", null, "Etalase"))
-            ),
-            h(
-              "div",
-              { style: { display: "flex", gap: "0.45rem" } },
-              selectedProv
-                ? h(
-                    "button",
-                    { type: "button", className: "phd-btn", onClick: function () { setSelectedSlug(null); } },
-                    "Semua Provinsi"
-                  )
-                : null,
-              h(
-                "button",
-                {
-                  type: "button",
-                  className: "phd-btn phd-btn-primary",
-                  onClick: function () {
-                    PHD.go(selectedProv ? "#/katalog?prov=" + encodeURIComponent(selectedProv.id) : "#/katalog");
-                  }
-                },
-                "Lihat Katalog"
-              )
-            )
-          ),
-          showcasedProducts.length > 0
-            ? h(
-                "div",
-                { className: "phd-product-grid" },
-                showcasedProducts.map(function (prod) {
-                  return h(PHD.ProductCard, { key: prod.id, p: prod, context: "katalog" });
-                })
-              )
-            : h(
-                "div",
-                { className: "phd-card", style: { textAlign: "center", padding: "1.5rem" } },
-                h("p", { style: { margin: "0 0 0.75rem", color: "var(--muted-foreground)", fontSize: "0.86rem" } }, "Belum ada produk etalase di provinsi ini."),
-                selectedData && selectedData.db_provinsi
-                  ? h(
-                      "button",
-                      {
-                        type: "button",
-                        className: "phd-btn phd-btn-primary",
-                        onClick: function () { PHD.go("#/direktori?prov=" + encodeURIComponent(selectedData.db_provinsi)); }
-                      },
-                      "Lihat " + formatNum(selectedData.total_kups) + " KUPS"
-                    )
-                  : null
-              )
         )
       )
     );
